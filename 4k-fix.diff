@@ -1,0 +1,323 @@
+--- /tmp/a.html	2026-10-29 01:57:10.181680986 +0000
++++ /tmp/b.html	2026-10-29 01:57:10.184078823 +0000
+@@ -4067,6 +4067,7 @@
+     } catch (_) { /* storage blocked */ }
+   }, 1500);
+ }
++const fsv4kPool = new Map();   // FreeSexVideos' 4K list as video objects (key -> item): what a 4K press picks from for every list
+ const FOURK_FALLBACK = 'https://www.freesexvideos.xxx/search/4k/';
+ let fourKP = null;
+ let fourKLoading = false;
+@@ -4081,6 +4082,7 @@
+       if (!it || !it.link) return;
+       const k = fourKKey(it.link);
+       fourKLinks.add(k);
++      fsv4kPool.set(k, it);
+       if (!crawl.has(k)) { crawl.add(k); n++; }
+     });
+     saveFourKStore();
+@@ -4499,7 +4501,9 @@
+    (their tags: 6 at a time, once each, remembered) and 4K ones appear as they are found; more pages are pulled while the list is short. */
+ const k4Checked = new Set();
+ function needs4kCheck(it) {
+-  if (!it || !it.link || !/^https?:/i.test(it.link)) return false;       // every website can have 4K videos: their own pages are read too
++  if (!it || !it.link || !/^https?:/i.test(it.link)) return false;
++  if (!isFreeSexVideos(it.link)) return false;                             // FreeSexVideos is the only 4K source: BDSMHole / Superporn / PornVideoBB pages are not read
++  if (fourKTrust) return false;                                            // complete 4K list loaded: not in it = not 4K
+   const k = fourKKey(it.link);
+   if (fourKLinks.has(k) || k4Checked.has(k) || fsvVerifyFailed.has(k) || fsvVerifyPending.has(k)) return false;
+   return !is4kItem(it);
+@@ -4602,7 +4606,7 @@
+       }
+       if (token !== qualityToken || qualityMode !== want) return;
+     }
+-    if ((want === '720p' || want === '4K') && p && fourKLoading && !fourKTrust) await Promise.race([p.catch(() => {}), qWait(20000)]);
++    if (want === '720p' && p && fourKLoading && !fourKTrust) await Promise.race([p.catch(() => {}), qWait(20000)]);   // 4K does not wait: the list is drawn at once and filled as the 4K videos arrive
+     if (token !== qualityToken || qualityMode !== want) return;
+ 
+     // STABILITY FIX: Instead of filtering existing cards (which causes fighting/jumping),
+@@ -4616,8 +4620,13 @@
+     // Re-render a fresh, filtered list from page 1
+     qualityRerender(true);
+     qualitySwitching(false);
+-    if (want === '4K' && !isMixKey(activeTab)) { try { await ensureFsv4kForFeed(activeTab, token); } catch (_) {} if (token !== qualityToken || qualityMode !== want) return; await verify4kInList(want, token); }   // pornstar / tag / category / site feeds: read the videos, then fill the list
+-    else { await fillQualityList(want, token); if (want === '4K' && token === qualityToken && qualityMode === want) await verify4kInList(want, token); }
++    if (want === '4K') {                                                // every list (Home chips, sites, categories, tags, stars, networks, Porn Series): FreeSexVideos' 4K videos that match it are added
++      try { await supplement4kForList(activeTab, token); } catch (e) { console.warn('[4k list]', e); }
++      if (token !== qualityToken || qualityMode !== want) return;
++      if (isMixKey(activeTab)) await fillQualityList(want, token);
++      if (token === qualityToken && qualityMode === want) await verify4kInList(want, token);
++    }
++    else { await fillQualityList(want, token); }
+   } finally {
+     if (token === qualityToken) { qualityBtnLoading('', false); qualitySwitching(false); }
+   }
+@@ -4661,7 +4670,7 @@
+     const mix = tagMixes.get(key);
+     if (mix && mix.members.some(m => !m.exhausted || isFreeSexVideos(m.link) || m.sid === 'freesexvideos' || isFreeSexVideos('https://' + (m.host || '')))) fsvUnknown = true;
+   }
+-  if (fsvUnknown) avail.add('4K');
++  avail.add('4K');                                               // FreeSexVideos can always add 4K videos to any list
+   setAll(avail);
+ }
+ document.addEventListener('click', (e) => {                   // a greyed-out quality button does nothing
+@@ -4862,6 +4871,7 @@
+   const items = (data.items || []).map(it => ({ ...it, _host: it._host || host }));
+   const st = ensureState(siteUrl);
+   const allItems = prio4k(items.filter(it => {
++    if (it._inj4k && qualityMode !== '4K') return false;      // 4K videos added by the 4K button stay out of the normal list
+     if (qualityMode && itemQuality(it) !== qualityMode) return false;
+     if (only4k && itemQuality(it) !== '4K') return false;
+     return true;
+@@ -6370,36 +6380,215 @@
+     }
+   } catch (_) { state._fsvBdsmLoaded = false; }          // allow retry on next BDSM toggle
+ }
+-/* BDSM networks / tags / categories + 4K: FreeSexVideos' own "<name> 4K" search is added to the open feed (its videos are then
+-   read for a 4K tag like every other video), so a BDSM network that has no 4K on its own pages still shows FreeSexVideos' 4K. */
+-async function ensureFsv4kForFeed(key, token) {
+-  const d = siteData.get(key);
+-  if (!d || d._fsv4k) return 0;
+-  const mix = tagMixes.get(key), site = sites.find(s => s.url === key);
+-  const name = String((mix && mix.name) || (site && site.name) || d.page_title || '').trim();
+-  const bdsmCtx = (typeof globalFilter !== 'undefined' && globalFilter === 'bdsm') || KINK_NET_RX.test(name);
+-  if (!name || !bdsmCtx) return 0;
+-  d._fsv4k = true;
+-  const enc = encodeURIComponent;
+-  const urls = [`https://www.freesexvideos.xxx/search/${enc(name + ' 4k')}/`, `https://www.freesexvideos.xxx/search/${enc('4k ' + name)}/`];
+-  let results = [];
++/* ========================================================================================
++   4K FOR EVERY LIST  (FreeSexVideos is the only 4K source)
++   Pressing 4K in ANY list - Home (All / General / BDSM), a website, a category, tag, pornstar, network, Porn Series ... -
++   pulls FreeSexVideos' 4K videos that match that list and adds them to it:
++     1. a "pool" = FreeSexVideos' own 4K list (its search for "4k"): every video in it is 4K for sure;
++     2. "<list name> 4k" searches on FreeSexVideos, plus kink searches for BDSM lists (BDSMHole has no 4K at all);
++     3. BDSM lists also use the pool videos that FreeSexVideos tags bdsm / bondage / femdom / fetish / kink;
++     4. the pool videos are ranked by how close they are to the list (name words, kink words); when a list has few
++        matches (Porn Series is the typical case) the closest 4K videos are added anyway, same series or not.
++   Added videos are marked _inj4k: they show only while the 4K filter is on and never pollute the normal list.
++   ======================================================================================== */
++const FSV_SEARCH = (q) => 'https://www.freesexvideos.xxx/search/' + encodeURIComponent(q) + '/';
++const K4_STOP = new Set(['the', 'and', 'for', 'with', 'porn', 'video', 'videos', 'xxx', 'free', 'sex', 'tube', 'hd', 'full', 'movie', 'movies',
++  'scene', 'scenes', 'site', 'www', 'com', 'net', 'best', 'new', 'hot', 'clip', 'clips', 'official', 'watch', 'channel', 'series', 'network',
++  'preview', 'previews', 'superporn', 'pornvideobb', 'freesexvideos', 'bdsmhole', 'fullporno', '4k', 'uhd', '2160p', '2160', 'all', 'general']);
++const KINK_WORDS_RX = /(^|[^a-z0-9])(bdsm|kink|kinky|bondage|bound|rope|shibari|femdom|domination|dominatrix|mistress|slave|submissive|spank\w*|whip\w*|flog\w*|humiliat\w*|fetish|dungeon|torture|gagged?|tied|restrain\w*|collar\w*|leash\w*|punish\w*|strapon|latex)([^a-z0-9]|$)/i;
++const k4Target = () => PAGE_SIZE * 6;       // how many 4K videos a list gets at least (when that many exist)
++const k4Tokens = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').split(' ')
++  .filter(w => w.length >= 3 && !K4_STOP.has(w));
++const k4Slug = (l) => { try { return decodeURIComponent(new URL(l).pathname).replace(/[-_\/]+/g, ' '); } catch (_) { return ''; } };
++const k4TextOf = (it) => String((it && it.title) || '') + ' ' + k4Slug(it && it.link);
++
++/** Read a FreeSexVideos list (search / tag) page by page: page 1, then the next pages 8 at a time. onItems(newItems) after every batch. */
++async function crawlFsvList(url, maxPages, onItems) {
++  const seen = new Set();
++  const take = (d) => {
++    const fresh = [];
++    ((d && d.items) || []).forEach(it => {
++      if (!it || !it.link) return;
++      const k = fourKKey(it.link);
++      if (seen.has(k)) return;
++      seen.add(k); fresh.push(it);
++    });
++    if (fresh.length && onItems) { try { onItems(fresh); } catch (_) {} }
++    return fresh.length;
++  };
++  let first = null;
+   try {
+-    const res = await fetch('/api/scrape', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ urls }) });
+-    if (res.ok) results = (await res.json()).results || [];
+-  } catch (_) { d._fsv4k = false; return 0; }
+-  if (token !== qualityToken || activeTab !== key || siteData.get(key) !== d) return 0;
+-  const have = new Set((d.items || []).map(it => (it.link || '').split('?')[0]));
+-  const src = getSource('freesexvideos');
+-  const add = [];
+-  results.forEach((data, i) => (data && data.items || []).forEach(it => {
+-    const k = it && it.link ? it.link.split('?')[0] : '';
+-    if (!k || have.has(k)) return;
+-    have.add(k);
+-    add.push({ ...it, _host: hostOf(data.page || urls[i]), _label: src.name, _sourceId: 'freesexvideos', _feed: 'bdsm' });
+-  }));
+-  if (add.length) { d.items = (d.items || []).concat(add); try { qualityRerender(false); } catch (_) {} }
+-  return add.length;
++    const res = await fetch('/api/scrape', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ urls: [url] }) });
++    first = res.ok ? ((await res.json()).results || [])[0] : null;
++  } catch (_) { first = null; }
++  if (!first || !take(first)) return seen.size;
++  const base = first.next_page || guessNextUrl(url, 2);
++  const BATCH = 8;
++  for (let num = 2; base && num <= maxPages; num += BATCH) {
++    const nums = []; for (let i = 0; i < BATCH && num + i <= maxPages; i++) nums.push(num + i);
++    const got = await Promise.all(nums.map(n => { const u = guessNextUrl(base, n); return u ? fetchNextWithRetry(u, n).catch(() => null) : Promise.resolve(null); }));
++    let added = 0;
++    got.forEach(d => { if (d) added += take(d); });
++    if (!added) break;                                         // a whole batch with nothing new = end of the list
++  }
++  return seen.size;
++}
++
++/** The pool: FreeSexVideos' complete 4K list as video objects (key -> item). Filled by the page's own 4K list reader and, if that one
++ *  used the server's link-only list, by its own crawl here. Resolves with the pool (possibly partial: it keeps filling). */
++let pool4kP = null, pool4kDone = false;
++function ensure4kPool() {
++  if (pool4kP) return pool4kP;
++  pool4kP = (async () => {
++    try { if (fourKP) await Promise.race([fourKP.catch(() => {}), sleep(12000)]); } catch (_) {}
++    if (fsv4kPool.size < 30) {
++      await crawlFsvList(FOURK_FALLBACK, 60, (items) => {
++        items.forEach(it => { const k = fourKKey(it.link); fourKLinks.add(k); fsv4kPool.set(k, it); });
++        saveFourKStore();
++      });
++    }
++    pool4kDone = true;
++    return fsv4kPool;
++  })().catch(() => { pool4kP = null; return fsv4kPool; });
++  return pool4kP;
++}
++
++/** Keys of pool videos that FreeSexVideos also lists under its BDSM / bondage / femdom / fetish / kink tags (single-word tags work
++ *  even where a multi-word search does not). */
++let kinkKeysP = null;
++function ensureKink4kKeys() {
++  if (kinkKeysP) return kinkKeysP;
++  kinkKeysP = (async () => {
++    await ensure4kPool();
++    const keys = new Set();
++    const hit = (items) => items.forEach(it => { const k = fourKKey(it.link); if (fsv4kPool.has(k) || fourKLinks.has(k)) keys.add(k); });
++    await Promise.all([['bdsm', 12], ['bondage', 8], ['femdom', 8], ['fetish', 6], ['kink', 6]].map(([t, pg]) => crawlFsvList(FSV_SEARCH(t), pg, hit).catch(() => 0)));
++    return keys;
++  })().catch(() => { kinkKeysP = null; return new Set(); });
++  return kinkKeysP;
++}
++
++/** What the open list is about: its name words, whether it is a BDSM list (BDSMHole has no 4K), whether it is a Porn Series list. */
++function k4ListInfo(key) {
++  if (isMixKey(key)) return { name: '', tokens: [], kink: true, series: false };
++  const mix = tagMixes.get(key), site = sites.find(s => s.url === key), d = siteData.get(key) || {};
++  let name = String((mix && mix.name) || (site && site.name) || d.page_title || '').trim();
++  name = name.split(/\s+[-|\u2013\u2014]\s+/)[0];
++  let tokens = k4Tokens(name);
++  let slug = ''; try { slug = decodeURIComponent(new URL(key).pathname).replace(/[-_\/]+/g, ' '); } catch (_) {}
++  if (!tokens.length && slug) tokens = k4Tokens(slug.replace(/\b(page|search|series|tag|tags|category|categories|models?|pornstars?)\b/gi, ' '));
++  const members = (mix && mix.members) || [];
++  const bdsmHole = /bdsmhole\.com/i.test(key) || members.some(m => m && (m.sid === 'bdsmhole' || /bdsmhole/i.test(String(m.link || m.host || ''))));
++  const kink = bdsmHole || KINK_NET_RX.test(name) || KINK_WORDS_RX.test(name) || KINK_WORDS_RX.test(slug)
++    || (typeof globalFilter !== 'undefined' && globalFilter === 'bdsm') || starMixScope(key) === 'bdsm';
++  const series = /\/series(\/|$)/i.test(key) || members.some(m => m && /\/series(\/|$)/i.test(String(m.link || '')));
++  return { name, tokens: [...new Set(tokens)].slice(0, 6), kink, series };
++}
++function k4Queries(info) {
++  const q = [], nm = info.tokens.slice(0, 4).join(' ');
++  if (nm) {
++    if (info.kink && !KINK_WORDS_RX.test(nm)) q.push(nm + ' bdsm 4k');
++    q.push(nm + ' 4k', '4k ' + nm);
++    if (info.tokens.length > 1) info.tokens.slice(0, 3).forEach(w => q.push(w + ' 4k'));
++  }
++  if (info.kink) q.push('bdsm 4k', '4k bdsm', 'bondage 4k', 'femdom 4k', 'kink 4k', 'fetish 4k');
++  return [...new Set(q)].slice(0, 12);                          // /api/scrape takes 12 urls per request
++}
++/** Pool videos ranked by closeness to the list. BDSM lists: BDSM-tagged first. Few matches: the closest others are added (never an empty list). */
++function k4Related(info, kinkKeys) {
++  const scored = [];
++  let idx = 0;
++  fsv4kPool.forEach((it, k) => {
++    const text = k4TextOf(it), words = new Set(k4Tokens(text));
++    let ov = 0; info.tokens.forEach(t => { if (words.has(t)) ov++; });
++    const kinkHit = !!((kinkKeys && kinkKeys.has(k)) || KINK_WORDS_RX.test(text));
++    scored.push({ it, ov, kinkHit, idx: idx++ });
++  });
++  const byScore = (a, b) => (b.ov - a.ov) || (a.idx - b.idx);
++  let main, rest;
++  if (info.kink) { main = scored.filter(s => s.kinkHit).sort((a, b) => ((b.ov - a.ov) || (a.idx - b.idx))); rest = scored.filter(s => !s.kinkHit).sort(byScore); }
++  else { main = scored.filter(s => s.ov > 0).sort(byScore); rest = scored.filter(s => s.ov === 0); }
++  const need = info.kink ? PAGE_SIZE * 2 : k4Target();           // BDSM lists stay on topic: others are only added to never leave the list (almost) empty
++  const out = main.slice();
++  if (out.length < need) out.push(...rest.slice(0, need - out.length));
++  return out.map(s => s.it);
++}
++
++let k4RunKey = '';
++async function supplement4kForList(key, token) {
++  const isMix = isMixKey(key);
++  const ss = isMix ? mixStateFor(key) : null, d = isMix ? null : siteData.get(key);
++  if (isMix ? !ss : !d) return 0;
++  if (isMix && homeFilter !== 'bdsm') return 0;                 // Home All / General: the FreeSexVideos 4K list group (ensureAll4kGroup) is the source
++  const holder = isMix ? ss : d;
++  if (holder._k4P) return holder._k4P;
++  const info = k4ListInfo(key);
++  const stale = () => token !== qualityToken || qualityMode !== '4K' || activeTab !== key;
++  const have = new Set((isMix ? ss.items : (d.items || [])).map(it => (it.link || '').split('?')[0]));
++  let added = 0;
++  const add = (arr) => {
++    const fresh = [];
++    arr.forEach(it => {
++      const k = it && it.link ? it.link.split('?')[0] : '';
++      if (!k || have.has(k)) return;
++      have.add(k);
++      if (isMix) { if (ss.seen.has(k)) return; ss.seen.add(k); }
++      fresh.push({ ...it, _host: hostOf(it.link), _label: 'FreeSexVideos', _sourceId: 'freesexvideos', _feed: info.kink ? 'bdsm' : 'general', _inj4k: true });
++    });
++    if (!fresh.length) return;
++    added += fresh.length;
++    if (isMix) ss.items.push(...fresh); else d.items = (d.items || []).concat(fresh);
++  };
++  const redraw = () => {
++    if (stale() || window.scrollY > 120) return;
++    const st = isMix ? ss : siteState.get(key);
++    if (st) st._drawn = 0;                                      // draw the list again from its first page
++    try { qualityRerender(false); markQualityCards(); applyQualityFilter(); } catch (_) {}
++  };
++  holder._k4P = (async () => {
++    v4kBusy = true;
++    try {
++      const poolP = ensure4kPool();
++      const kinkP = info.kink ? ensureKink4kKeys() : null;
++      // a) FreeSexVideos' own searches for this list (one request)
++      let found = [];
++      const queries = k4Queries(info);
++      if (queries.length) {
++        try {
++          const res = await fetch('/api/scrape', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ urls: queries.map(FSV_SEARCH) }) });
++          if (res.ok) ((await res.json()).results || []).forEach(r => { ((r && r.items) || []).forEach(it => { if (it && it.link) found.push(it); }); });
++        } catch (_) { /* the pool below still fills the list */ }
++      }
++      if (stale()) return added;
++      await Promise.race([poolP, sleep(6000)]);
++      if (stale()) return added;
++      const poolOk = pool4kDone && fsv4kPool.size > 0;
++      // with a complete 4K list a search hit counts only if it is in it; with no 4K list at all a "4k" search hit is trusted
++      const trusted = found.filter(it => { const k = fourKKey(it.link); return fsv4kPool.has(k) || fourKLinks.has(k) || is4kItemEx(it) || (!poolOk && !fsv4kPool.size); });
++      trusted.forEach(it => fourKLinks.add(fourKKey(it.link)));
++      add(trusted);
++      if (added) redraw();
++      // b) the pool, ranked by closeness to this list
++      await Promise.race([poolP, sleep(19000)]);
++      if (stale()) return added;
++      let kinkKeys = null;
++      if (kinkP) kinkKeys = await Promise.race([kinkP, sleep(1500).then(() => null)]);   // first pass: do not wait long for the kink tag lists
++      add(k4Related(info, kinkKeys));
++      if (added) redraw();
++      if (kinkP && !kinkKeys) {                                  // kink tag lists still loading: add what they confirm once they are in
++        kinkKeys = await Promise.race([kinkP, sleep(25000).then(() => null)]);
++        if (!stale() && kinkKeys && kinkKeys.size) { const before = added; add(k4Related(info, kinkKeys)); if (added > before) redraw(); }
++      }
++      if (!stale()) { try { mark4kCards(); markQualityCards(); } catch (_) {} }
++      return added;
++    } finally {
++      v4kBusy = false;
++    }
++  })();
++  holder._k4P = holder._k4P.then((r) => { if (stale()) holder._k4P = null; return r; }, (e) => { holder._k4P = null; throw e; });
++  return holder._k4P;
+ }
++
+ /* General / All + 4K: FreeSexVideos' whole 4K list (its search for "4k") is added to the Home feed as one more group, paged on
+    scroll. BDSM / kink videos in it are tagged BDSM, so General shows the non-BDSM ones, BDSM shows its own, All shows both. */
+ const isKinkItem = (it) => {
+@@ -6813,6 +7002,7 @@
+   ss.filter = homeFilter;
+   const flt = ss.filter || null;
+   const allItems = prio4k(ss.items.filter(it => {
++    if (it._inj4k && qualityMode !== '4K') return false;        // 4K videos added by the 4K button stay out of the normal list
+     // Quality filter (720p / 480p / 4K)
+     if (qualityMode && itemQuality(it) !== qualityMode) return false;
+     // 4K filter — applied before pagination like quality filters

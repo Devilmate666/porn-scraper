@@ -1,0 +1,12 @@
+version: "3.9"
+services:
+  porn-archive:
+    build: .
+    container_name: porn-archive
+    restart: unless-stopped
+    ports:
+      - "80:10000"
+    environment:
+      PORT: "10000"
+    volumes:
+      - ./data:/app/data

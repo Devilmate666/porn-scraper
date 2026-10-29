@@ -1,0 +1,530 @@
+--- index.original.html	2026-10-29 02:27:59.672204648 +0000
++++ porn-scraper-main/index.html	2026-10-29 02:53:22.579264302 +0000
+@@ -4158,7 +4158,7 @@
+   // 4K videos first (FreeSexVideos 4K, then other websites' 4K), then FreeSexVideos 720p, then 720p, then 480p
+   const dec = arr.map((it, i) => {
+     const q = itemQuality(it), fsv = !!(it && it.link && isFreeSexVideos(it.link));
+-    return [q === '4K' ? (fsv ? 0 : 1) : (fsv ? 2 : 3 + (QUALITY_RANK[q] ?? 3)), i, it];
++    return [q === '4K' ? (fsv ? (it._k4near ? 0.5 : 0) : 1) : (fsv ? 2 : 3 + (QUALITY_RANK[q] ?? 3)), i, it];   // 4K: exact matches, then the closest matches (_k4near)
+   });
+   dec.sort((a, b) => (a[0] - b[0]) || (a[1] - b[1]));
+   return dec.map(d => d[2]);
+@@ -4529,7 +4529,8 @@
+   return found;
+ }
+ let v4kBusy = false;
+-const emptyFeedMsg = () => qualityMode ? (v4kBusy ? `Looking for ${qualityMode} videos…` : `No ${qualityMode} videos found in this list.`) : 'No video previews found.';
++let k4Scope = null;            // the list a 4K search runs for: the list's info + phase ('exact' | 'closest')
++const emptyFeedMsg = () => qualityMode ? ((v4kBusy || (typeof k4Active !== 'undefined' && k4Active > 0)) ? (qualityMode === '4K' && k4Scope && k4Scope.label ? `Searching exact 4K videos for ${k4Scope.label}…` : `Looking for ${qualityMode} videos…`) : `No ${qualityMode} videos found in this list.`) : 'No video previews found.';
+ async function verify4kInList(want, token) {
+   v4kBusy = true;
+   try { await verify4kInListRun(want, token); }
+@@ -4589,6 +4590,7 @@
+     await qFrame();
+     if (activeTab === WEBSEARCH_TAB) {                     // search results: the SAME search again, now only in this quality
+       try { await runWebSearch(webSearchQuery || '', { skipPush: true, scope: webSearchScope || null }); } catch (_) {}
++      if (want === '4K') { try { k4LoaderReady(); } catch (_) {} }
+       return;
+     }
+     qualityOwner = (activeTab === WEBSEARCH_TAB ? (lastNonSearchTab || activeTab) : activeTab);   // the section the filter was switched on in
+@@ -4620,8 +4622,9 @@
+     // Re-render a fresh, filtered list from page 1
+     qualityRerender(true);
+     qualitySwitching(false);
++    if (want === '4K') { try { k4LoaderReady(); } catch (_) {} }       // the list is drawn for 4K: the loading screen lifts with the first 4K videos
+     if (want === '4K') {                                                // every list (Home chips, sites, categories, tags, stars, networks, Porn Series): FreeSexVideos' 4K videos that match it are added
+-      try { await supplement4kForList(activeTab, token); } catch (e) { console.warn('[4k list]', e); }
++      try { const sp = supplement4kForList(activeTab, token); sp.catch(() => {}); await Promise.race([sp, qWait(2500)]); } catch (e) { console.warn('[4k list]', e); }   // the exact search goes on in the background and fills the list as videos arrive
+       if (token !== qualityToken || qualityMode !== want) return;
+       if (isMixKey(activeTab)) await fillQualityList(want, token);
+       if (token === qualityToken && qualityMode === want) await verify4kInList(want, token);
+@@ -4682,6 +4685,7 @@
+   const b = e.target.closest && e.target.closest('#qualityRow [data-q]');
+   if (!b) return;
+   const next = qualityMode === b.dataset.q ? '' : b.dataset.q;
++  try { if (next === '4K') k4LoaderShow(); else k4LoaderHide(); } catch (_) {}      // 4K: the loading screen covers the page from the press until the results show
+   if (next) {
+     qualityMode = '';
+     // Open the current list fresh (loading screen + refetch) instead of just filtering in place.
+@@ -6470,27 +6474,68 @@
+   return kinkKeysP;
+ }
+ 
+-/** What the open list is about: its name words, whether it is a BDSM list (BDSMHole has no 4K), whether it is a Porn Series list. */
++/** What kind of list is open: a pornstar, a network (studio / site / series), a tag / genre, a category - or Home. */
++const K4_KIND_LABEL = { star: 'Pornstar', network: 'Network', tag: 'Tag', category: 'Category' };
++function k4KindOf(key) {
++  const k = String(key || '');
++  if (isMixKey(k)) return 'home';
++  const m = /^__tagmix_([a-z]+)-/.exec(k);                      // combined lists: star- / net- / tg- (tag, genre) / vc- (genre chip) / sp- ...
++  if (m) return m[1] === 'star' ? 'star' : m[1] === 'net' ? 'network' : 'tag';
++  let p = ''; try { p = decodeURIComponent(new URL(k).pathname).toLowerCase(); } catch (_) {}
++  if (/\/(models?|pornstars?|actors?|stars?|performers?)(\/|$)/.test(p)) return 'star';
++  if (/\/(sites?|studios?|channels?|networks?|producers?|series)(\/|$)/.test(p)) return 'network';
++  if (/\/(categories|category|cats?)(\/|$)/.test(p)) return 'category';
++  if (/\/(tags?|genres?|niches?)(\/|$)/.test(p)) return 'tag';
++  const s = (typeof navSection !== 'undefined') ? navSection : '';       // single-website lists: the section they were opened from
++  return s === 'pornstars' ? 'star' : (s === 'networks' || s === 'pornsites') ? 'network' : s === 'categories' ? 'category' : s === 'porntags' ? 'tag' : 'list';
++}
++
++/** What the open list is about: its kind, its FULL name (the whole phrase + every word), the FreeSexVideos page(s) of the opened section,
++ *  whether it is a BDSM list (BDSMHole has no 4K), whether it is a Porn Series list. */
++const K4_TAIL_WORDS = new Set(['videos', 'video', 'movies', 'clips', 'tube', 'pornstar', '4k', 'uhd', 'hd']);
++function k4CleanName(raw, fromTitle) {
++  let n = String(raw || '').trim();
++  n = n.split(/\s+[-|\u2013\u2014]\s+/)[0].replace(/\s*\(\s*[\d.,]+\s*[kKmM]?\s*\)\s*$/, '').trim();   // "Bella Rossi (123)", "Bella Rossi - FreeSexVideos" -> "Bella Rossi"
++  const w = n.split(/\s+/);
++  while (w.length > 1 && (K4_TAIL_WORDS.has(w[w.length - 1].toLowerCase()) || (fromTitle && /^porn$/i.test(w[w.length - 1])))) w.pop();   // "Bella Rossi Porn Videos" -> "Bella Rossi"
++  return w.join(' ');
++}
+ function k4ListInfo(key) {
+-  if (isMixKey(key)) return { name: '', exact: '', tokens: [], kink: true, series: false };
++  const kind = k4KindOf(key);
++  if (kind === 'home') return { name: '', exact: '', words: [], tokens: [], kink: true, series: false, kind, label: '', fsvLinks: [] };
+   const mix = tagMixes.get(key), site = sites.find(s => s.url === key), d = siteData.get(key) || {};
+-  let name = String((mix && mix.name) || (site && site.name) || d.page_title || '').trim();
+-  name = name.split(/\s+[-|\u2013\u2014]\s+/)[0].replace(/\s*\(\s*[\d.,]+\s*[kKmM]?\s*\)\s*$/, '').trim();
++  let raw = (mix && mix.name) || (site && site.name) || '', fromTitle = false;
++  if (!String(raw).trim() && d.page_title) { raw = d.page_title; fromTitle = true; }
++  if (!String(raw).trim()) { const fe = document.querySelector('#results .feed-name'); if (fe) raw = fe.textContent; }
++  const name = k4CleanName(raw, fromTitle);
+   let tokens = k4Tokens(name);
+-  let exact = (k4Tokens(name).length || /\d/.test(name)) ? k4Norm(name) : '';      // the opened section's own name, whole: "18 years old", "bella rossi"
++  let exact = k4Norm(name);                                              // the opened section's own FULL name, whole: "bella rossi", "big tits", "brazzers"
+   let slug = ''; try { slug = decodeURIComponent(new URL(key).pathname).replace(/[-_\/]+/g, ' '); } catch (_) {}
+-  if (!tokens.length && slug) tokens = k4Tokens(slug.replace(/\b(page|search|series|tag|tags|category|categories|models?|pornstars?)\b/gi, ' '));
++  if (!exact && slug) {
++    const sw = slug.replace(/\b(page|search|series|tag|tags|category|categories|models?|pornstars?|sites?|studios?|channels?|networks?)\b/gi, ' ');
++    tokens = k4Tokens(sw);
++    if (kind !== 'list') exact = k4Norm(sw);                             // the name is unknown: the address words stand in for it
++  }
+   const members = (mix && mix.members) || [];
++  const fsvLinks = [];                                                   // the opened section on FreeSexVideos itself: its 4K videos are exact by definition
++  members.forEach(m => { const l = m && m.link; if (l && /(^|\.)freesexvideos\.xxx/i.test(String(l).replace(/^https?:\/\//i, '')) && !fsvLinks.includes(l)) fsvLinks.push(l); });
++  if (/^https?:\/\/([^/]*\.)?freesexvideos\.xxx\//i.test(key) && !fsvLinks.includes(key)) fsvLinks.push(key);
+   const bdsmHole = /bdsmhole\.com/i.test(key) || members.some(m => m && (m.sid === 'bdsmhole' || /bdsmhole/i.test(String(m.link || m.host || ''))));
+-  const kink = bdsmHole || KINK_NET_RX.test(name) || KINK_WORDS_RX.test(name) || KINK_WORDS_RX.test(slug)
+-    || (typeof globalFilter !== 'undefined' && globalFilter === 'bdsm') || starMixScope(key) === 'bdsm';
++  const nameKink = KINK_WORDS_RX.test(name) || KINK_NET_RX.test(name) || KINK_WORDS_RX.test(slug);
++  const named = kind === 'star' || kind === 'network' || kind === 'tag' || kind === 'category';
++  // a pornstar / network / genre / category list searches THAT section only: the BDSM chip, BDSMHole members or the BDSM scope never turn it into a BDSM search
++  // (a pornstar is never one; a network / genre only when its own name is a kink word, e.g. the "BDSM" genre)
++  const kink = named ? (kind !== 'star' && nameKink)
++    : (bdsmHole || nameKink || (typeof globalFilter !== 'undefined' && globalFilter === 'bdsm') || starMixScope(key) === 'bdsm');
+   const series = /\/series(\/|$)/i.test(key) || members.some(m => m && /\/series(\/|$)/i.test(String(m.link || '')));
+-  return { name, exact, tokens: [...new Set(tokens)].slice(0, 6), kink, series };
++  const label = name ? (K4_KIND_LABEL[kind] ? K4_KIND_LABEL[kind] + ': ' + name : name) : '';
++  return { name, exact, words: exact.split(' ').filter(Boolean), tokens: [...new Set(tokens)].slice(0, 6), kink, series, kind, label, fsvLinks };
+ }
+-/** Stage 1 = the exact name ("bella rossi 4k"). Stage 2 (only when stage 1 finds nothing) = the closest: single words + kink searches. */
++/** The searches that name the list itself ("brazzers 4k", "bella rossi 4k"): the network / pornstar / tag / genre / category name goes into the search. */
+ function k4ExactQueries(info) {
+-  return info.exact ? [info.exact + ' 4k', '4k ' + info.exact] : [];
++  return info.exact ? [info.exact + ' 4k', '4k ' + info.exact] : [];       // also fetched for the closest list: hits that match the full name become exact
+ }
++/** The closest: single words of the name + kink searches for BDSM lists. */
+ function k4FallbackQueries(info) {
+   const q = [], nm = info.tokens.slice(0, 4).join(' ');
+   if (nm) {
+@@ -6498,39 +6543,67 @@
+     if (info.tokens.length > 1) info.tokens.slice(0, 3).forEach(w => q.push(w + ' 4k'));
+   }
+   if (info.kink) q.push('bdsm 4k', '4k bdsm', 'bondage 4k', 'femdom 4k', 'kink 4k', 'fetish 4k');
+-  return [...new Set(q)].slice(0, 12);                          // /api/scrape takes 12 urls per request
++  return [...new Set(q)].slice(0, 10);                          // /api/scrape takes 12 urls per request: 2 exact + up to 10 closest = ONE request
+ }
+-/** Pool videos that carry the list's exact name as a phrase in their title / address ("18 years old"); if none, videos with every word of it. */
+-function k4ExactPool(info) {
++/** The FreeSexVideos page of the opened section itself, guessed from its FULL name (checked before use: its page title must carry the name). */
++function k4Probes(info) {
+   if (!info.exact) return [];
+-  const phrase = [], words = [], need = info.tokens;
+-  fsv4kPool.forEach((it) => {
+-    const txt = k4Norm(k4TextOf(it));
+-    if ((' ' + txt + ' ').includes(' ' + info.exact + ' ')) { phrase.push(it); return; }
+-    if (need.length) { const w = new Set(txt.split(' ')); if (need.every(x => w.has(x))) words.push(it); }
+-  });
+-  return phrase.length ? phrase : words;
+-}
+-/** Pool videos ranked by closeness to the list. BDSM lists: BDSM-tagged first. Few matches: the closest others are added (never an empty list). */
+-function k4Related(info, kinkKeys) {
+-  const scored = [];
++  const sl = info.exact.replace(/ /g, '-'), base = 'https://www.freesexvideos.xxx';
++  const urls = info.kind === 'star' ? [base + '/models/' + sl + '/']
++    : info.kind === 'network' ? [base + '/sites/' + sl + '/']
++    : (info.kind === 'tag' || info.kind === 'category') ? [base + '/categories/' + sl + '/', base + '/tags/' + sl + '/'] : [];
++  return urls.filter(u => !info.fsvLinks.some(l => l.replace(/\/+$/, '') === u.replace(/\/+$/, '')));
++}
++const k4Arr = (v) => Array.isArray(v) ? v.map(x => typeof x === 'string' ? x : (x && (x.name || x.label || x.title)) || '') : (typeof v === 'string' ? [v] : []);
++/** The text of a video, normalized: `scoped` = the chips that belong to the list's kind (stars / networks / tags), `all` = everything. */
++function k4Fields(it, kind) {
++  const pick = (...keys) => keys.flatMap(k => k4Arr(it && it[k]));
++  const meta = ((it && it.meta_links) || []).map(m => m && m.label).filter(Boolean);
++  const taxo = pick('tags', 'categories', 'genres'), stars = pick('pornstars', 'stars', 'models', 'actors', 'performers', 'cast');
++  const nets = pick('studio', 'studios', 'network', 'networks', 'channel', 'channels', 'site_name', 'sponsor', 'series', 'producer');
++  const scoped = kind === 'star' ? stars : kind === 'network' ? nets : taxo;
++  return { scoped: scoped.concat(meta).map(k4Norm), all: k4Norm(k4TextOf(it) + ' ' + taxo.concat(stars, nets, meta).join(' ')) };
++}
++/** How exactly a video matches the list - always the FULL name, never part of it:
++ *  3 = the whole name is one of the video's own chips (star / network / tag / category), 2 = the whole name is in its title / address,
++ *  1 = pornstar only: every word of the full name is there (other order, "Rossi, Bella"). 0 = not exact (it can still be a close one). */
++function k4Tier(it, info) {
++  if (!info.exact) return 0;
++  const f = k4Fields(it, info.kind);
++  const has = (txt) => (' ' + txt + ' ').includes(' ' + info.exact + ' ');
++  if (f.scoped.some(has)) return 3;
++  if (has(f.all)) return 2;
++  if (info.kind === 'star' && info.words.length > 1) { const w = new Set(f.all.split(' ')); if (info.words.every(x => w.has(x))) return 1; }
++  return 0;
++}
++/** The closest 4K videos (they come AFTER the exact ones): pool + search hits ranked by shared words; BDSM lists: BDSM-tagged first.
++ *  `fillTo` = how many unrelated ones may still be added so the list is never (almost) empty. */
++function k4Near(info, kinkKeys, skip, searched, fillTo) {
++  const scored = [], seen = new Set();
+   let idx = 0;
+-  fsv4kPool.forEach((it, k) => {
+-    const text = k4TextOf(it), words = new Set(k4Tokens(text));
++  const consider = (it, k, fromSearch) => {
++    if (!it || !it.link || seen.has(k) || skip.has(k)) return;
++    seen.add(k);
++    const text = k4TextOf(it) + ' ' + k4Fields(it, info.kind).all, words = new Set(k4Tokens(text));
+     let ov = 0; info.tokens.forEach(t => { if (words.has(t)) ov++; });
+     const kinkHit = !!((kinkKeys && kinkKeys.has(k)) || KINK_WORDS_RX.test(text));
+-    scored.push({ it, ov, kinkHit, idx: idx++ });
+-  });
+-  const byScore = (a, b) => (b.ov - a.ov) || (a.idx - b.idx);
++    scored.push({ it, ov, kinkHit, fromSearch, idx: idx++ });
++  };
++  (searched || []).forEach(it => { if (it && it.link) consider(it, fourKKey(it.link), true); });
++  fsv4kPool.forEach((it, k) => consider(it, k, false));
++  const byScore = (a, b) => (b.ov - a.ov) || ((b.fromSearch ? 1 : 0) - (a.fromSearch ? 1 : 0)) || (a.idx - b.idx);
+   let main, rest;
+-  if (info.kink) { main = scored.filter(s => s.kinkHit).sort((a, b) => ((b.ov - a.ov) || (a.idx - b.idx))); rest = scored.filter(s => !s.kinkHit).sort(byScore); }
+-  else { main = scored.filter(s => s.ov > 0).sort(byScore); rest = scored.filter(s => s.ov === 0); }
+-  const need = info.kink ? PAGE_SIZE * 2 : k4Target();           // BDSM lists stay on topic: others are only added to never leave the list (almost) empty
+-  const out = main.slice();
+-  if (out.length < need) out.push(...rest.slice(0, need - out.length));
++  if (info.kink) { main = scored.filter(s => s.kinkHit).sort(byScore); rest = scored.filter(s => !s.kinkHit).sort(byScore); }
++  else { main = scored.filter(s => s.ov > 0 || s.fromSearch).sort(byScore); rest = scored.filter(s => !(s.ov > 0 || s.fromSearch)); }
++  const out = main.slice(0, k4Target() * 2);
++  if (out.length < fillTo) out.push(...rest.slice(0, fillTo - out.length));
+   return out.map(s => s.it);
+ }
+ 
++/* Results of a 4K list search are remembered for 10 minutes: pressing 4K again in the same network / pornstar / tag is instant. */
++const k4Cache = new Map();
++
++let k4Active = 0;            // 4K list searches still running (they keep going after the first cards are drawn)
+ async function supplement4kForList(key, token) {
+   const isMix = isMixKey(key);
+   const ss = isMix ? mixStateFor(key) : null, d = isMix ? null : siteData.get(key);
+@@ -6539,92 +6612,260 @@
+   const holder = isMix ? ss : d;
+   if (holder._k4P) return holder._k4P;
+   const info = k4ListInfo(key);
++  const scoped = !!info.exact;                                  // a named list: exact matches first, the closest after them. An unnamed one (Home BDSM): one ranked list
+   const stale = () => token !== qualityToken || qualityMode !== '4K' || activeTab !== key;
+   const listItems = () => (isMix ? ss.items : (d.items || []));
+   const have = new Set(listItems().map(it => (it.link || '').split('?')[0]));
+   let added = 0;
+-  const add = (arr) => {
++  const add = (arr, near) => {                                  // near = the closest ones: marked, ranked after the exact ones, with a divider
+     const fresh = [];
+     arr.forEach(it => {
+       const k = it && it.link ? it.link.split('?')[0] : '';
+       if (!k || have.has(k)) return;
+       have.add(k);
+       if (isMix) { if (ss.seen.has(k)) return; ss.seen.add(k); }
+-      fresh.push({ ...it, _host: hostOf(it.link), _label: 'FreeSexVideos', _sourceId: 'freesexvideos', _feed: info.kink ? 'bdsm' : 'general', _inj4k: true });
++      fresh.push({ ...it, _host: hostOf(it.link), _label: 'FreeSexVideos', _sourceId: 'freesexvideos', _feed: info.kink ? 'bdsm' : 'general', _inj4k: true, _k4near: !!(near && scoped) });
+     });
+-    if (!fresh.length) return;
++    if (!fresh.length) return fresh;
+     added += fresh.length;
+     if (isMix) ss.items.push(...fresh); else d.items = (d.items || []).concat(fresh);
++    return fresh;
+   };
+   const redraw = () => {
+     if (stale() || window.scrollY > 120) return;
+     const st = isMix ? ss : siteState.get(key);
+-    if (st) st._drawn = 0;                                      // draw the list again from its first page
++    if (st) st._drawn = 0;                                      // draw the list again from its first page (exact first, closest after)
+     try { qualityRerender(false); markQualityCards(); applyQualityFilter(); } catch (_) {}
+   };
+-  const confirm4k = (found, strict) => {
+-    const poolOk = pool4kDone && fsv4kPool.size > 0;
+-    // with a 4K list a search hit counts only if it is in it; with no 4K list at all a "4k" search hit is trusted
+-    const ok = found.filter(it => { const k = fourKKey(it.link); return fsv4kPool.has(k) || fourKLinks.has(k) || is4kItemEx(it) || (!strict && !poolOk && !fsv4kPool.size); });
+-    ok.forEach(it => fourKLinks.add(fourKKey(it.link)));
+-    return ok;
+-  };
+-  const search = async (queries) => {                           // FreeSexVideos searches, one request; only videos that really are 4K are kept
+-    const found = [];
+-    if (!queries.length) return found;
++  let redrawT = 0;
++  const redrawSoon = () => { if (redrawT) return; redrawT = setTimeout(() => { redrawT = 0; redraw(); }, 350); };
++  const known4k = (it) => !!(it && it.link && (fourKLinks.has(fourKKey(it.link)) || fsv4kPool.has(fourKKey(it.link)) || is4kItemEx(it)));
++  const confirm4k = (found) => found.filter(known4k);
++  const searchAll = async (exactQ, nearQ) => {                  // ONE request for the closest searches (fetched meanwhile, shown only after the exact stage is done)
++    const out = { exact: [], near: [] };
++    const qs = exactQ.concat(nearQ.filter(q => !exactQ.includes(q))).slice(0, 12);
++    if (!qs.length) return out;
+     try {
+-      const res = await fetch('/api/scrape', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ urls: queries.map(FSV_SEARCH) }) });
+-      if (res.ok) ((await res.json()).results || []).forEach(r => { ((r && r.items) || []).forEach(it => { if (it && it.link) found.push(it); }); });
++      const res = await fetch('/api/scrape', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ urls: qs.map(FSV_SEARCH) }) });
++      if (res.ok) ((await res.json()).results || []).forEach((r, i) => { const b = i < exactQ.length ? out.exact : out.near; ((r && r.items) || []).forEach(it => { if (it && it.link) b.push(it); }); });
+     } catch (_) { /* the pool still fills the list */ }
+-    return confirm4k(found);
++    out.exact = confirm4k(out.exact); out.near = confirm4k(out.near);
++    return out;
+   };
+   holder._k4P = (async () => {
+-    v4kBusy = true;
++    k4Active++; k4Scope = { ...info, phase: 'exact' };
+     try {
++      const ck = [info.kind, info.exact, info.fsvLinks.join(','), info.kink ? 1 : 0].join('|');
++      const cached = k4Cache.get(ck);
++      if (cached && Date.now() - cached.at < 600000) {          // pressed before in this list: everything at once
++        add(cached.exact, false); add(cached.near, true);
++        if (added) redraw();
++        try { mark4kCards(); markQualityCards(); } catch (_) {}
++        return added;
++      }
+       const poolP = ensure4kPool();
+       const kinkP = info.kink ? ensureKink4kKeys() : null;
+-      // ---- stage 1: the exact name ("bella rossi 4k") ----
+-      let exact = 0;
+-      if (info.exact) {
+-        const nameList = [];                                     // the site's own search for the exact name, a few pages: its 4K ones are the accurate matches
+-        const [hits] = await Promise.all([search(k4ExactQueries(info)), crawlFsvList(FSV_SEARCH(info.exact), 6, (items) => nameList.push(...items)).catch(() => 0)]);
+-        if (stale()) return added;
+-        await Promise.race([poolP, sleep(8000)]);
+-        if (stale()) return added;
+-        const exactItems = hits.concat(confirm4k(nameList, true), k4ExactPool(info));
+-        const before = added;
+-        add(exactItems);
+-        exact = (added - before) + listItems().filter(it => !it._inj4k && itemQuality(it) === '4K').length;   // 4K videos the list already had count as found
+-        if (added > before) redraw();
+-        if (exact > 0) {                                         // found: no fallback, the list shows the accurate matches only
+-          try { mark4kCards(); markQualityCards(); } catch (_) {}
+-          return added;
+-        }
+-      }
+-      // ---- stage 2: nothing exact -> the closest 4K videos ----
+-      const near = await search(k4FallbackQueries(info));
++      const nearP = searchAll([], k4ExactQueries(info).concat(k4FallbackQueries(info)));   // fetched now, shown last
++      const exactKeys = new Set(), exactList = [];
++      const takeExact = (arr, force) => {                       // only videos that match the FULL name (or come from the opened section itself) are accurate; best match first
++        const ranked = [];
++        arr.forEach(it => {
++          if (!it || !it.link) return;
++          const k = fourKKey(it.link);
++          if (exactKeys.has(k)) return;
++          const t = force ? 4 : k4Tier(it, info);
++          if (t >= 1) { exactKeys.add(k); ranked.push([t, it]); }
++        });
++        ranked.sort((a, b) => b[0] - a[0]);
++        const items = ranked.map(r => r[1]);
++        exactList.push(...items);
++        return items;
++      };
++      const commit = (items) => { const n = added; add(items, false); if (added > n) redrawSoon(); };
++      const t0 = Date.now(), BUDGET = 45000;
++      const live = () => !stale() && Date.now() - t0 < BUDGET + 30000;
++      // 1) instantly: the 4K videos the page already holds that match the full name
++      if (scoped && fsv4kPool.size) { const n = added; add(takeExact([...fsv4kPool.values()]), false); if (added > n) redraw(); }
++      // 2) the exact stage - everything at once, shown as it arrives, and it is NOT cut short by the closest matches:
++      //    a) the opened section's own FreeSexVideos page(s), read deep (all its videos): its 4K videos ARE the section's 4K videos
++      const crawlSection = async (link) => {
++        const items = [];
++        await crawlFsvList(link, 60, (batch) => { if (!live()) return; items.push(...batch); commit(takeExact(batch.filter(known4k), true)); }).catch(() => 0);
++        const unknown = items.filter(it => !known4k(it));         // not in the 4K list (yet): read the video page tags, 6 at a time
++        if (unknown.length && live()) { try { await verify4kItems(unknown, 150, () => !live()); } catch (_) {} commit(takeExact(unknown.filter(known4k), true)); }
++      };
++      const sectionP = Promise.all(info.fsvLinks.slice(0, 4).map(crawlSection));
++      //    a2) the section's FreeSexVideos page found by its full name (pornstar /models/, network /sites/, genre /categories/ or /tags/): ALL its videos, its 4K ones are the match
++      const probeP = Promise.all(k4Probes(info).map(async (u) => {
++        let ok = false;
++        try {
++          const res = await fetch('/api/scrape', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ urls: [u] }) });
++          const r = res.ok ? ((await res.json()).results || [])[0] : null;
++          ok = !!(r && !r.error && (r.items || []).length && (' ' + k4Norm(r.page_title || '') + ' ').includes(' ' + info.exact + ' '));
++        } catch (_) { /* no such page: the name searches below do the job */ }
++        if (ok && live()) await crawlSection(u);
++      }));
++      //    b) FreeSexVideos' own search for the FULL name, many pages deep: "bella rossi", "bella rossi 4k", "4k bella rossi"
++      const nameQ = info.exact ? [[info.exact, 20], [info.exact + ' 4k', 12], ['4k ' + info.exact, 12]] : [];
++      const nameP = Promise.all(nameQ.map(([q, pages]) => (async () => {
++        const items = [];
++        await crawlFsvList(FSV_SEARCH(q), pages, (batch) => { if (!live()) return; items.push(...batch); commit(takeExact(batch.filter(it => known4k(it) && k4Tier(it, info) >= 1))); }).catch(() => 0);
++        const unknown = items.filter(it => k4Tier(it, info) >= 1 && !known4k(it));
++        if (unknown.length && live()) { try { await verify4kItems(unknown, 40, () => !live()); } catch (_) {} commit(takeExact(unknown.filter(known4k))); }
++      })()));
++      await Promise.race([Promise.all([sectionP, probeP, nameP]), sleep(BUDGET)]);
+       if (stale()) return added;
+-      add(near);
+-      if (added) redraw();
+-      await Promise.race([poolP, sleep(19000)]);
++      if (!fsv4kPool.size) await Promise.race([poolP, sleep(6000)]);
++      if (stale()) return added;
++      if (scoped) commit(takeExact([...fsv4kPool.values()]));
++      // 3) only now - the exact stage is finished - the closest matches go AFTER the exact ones
++      k4Scope = { ...info, phase: 'closest' };
++      const found = await nearP;
+       if (stale()) return added;
+       let kinkKeys = null;
+-      if (kinkP) kinkKeys = await Promise.race([kinkP, sleep(1500).then(() => null)]);   // first pass: do not wait long for the kink tag lists
+-      add(k4Related(info, kinkKeys));
++      if (kinkP) kinkKeys = await Promise.race([kinkP, sleep(1200).then(() => null)]);
++      const nativeExact = listItems().filter(it => !it._inj4k && itemQuality(it) === '4K').length;   // 4K videos the list already had count as exact
++      const fillTo = Math.max(0, (info.kink ? PAGE_SIZE * 2 : k4Target()) - exactList.length - nativeExact);
++      if (scoped) commit(takeExact(found.near.concat(found.exact)));      // a search hit that matches the full name is exact, wherever it was found
++      const nearNow = () => k4Near(info, kinkKeys, exactKeys, found.exact.concat(found.near), fillTo);
++      const nearAdded = add(nearNow(), true);
++      if (redrawT) { clearTimeout(redrawT); redrawT = 0; }
+       if (added) redraw();
+-      if (kinkP && !kinkKeys) {                                  // kink tag lists still loading: add what they confirm once they are in
+-        kinkKeys = await Promise.race([kinkP, sleep(25000).then(() => null)]);
+-        if (!stale() && kinkKeys && kinkKeys.size) { const before = added; add(k4Related(info, kinkKeys)); if (added > before) redraw(); }
+-      }
+-      if (!stale()) { try { mark4kCards(); markQualityCards(); } catch (_) {} }
++      k4Cache.set(ck, { exact: exactList.slice(), near: nearAdded.slice(), at: Date.now() });
++      try { mark4kCards(); markQualityCards(); } catch (_) {}
++      // 4) in the background (the list is already on screen): late pool pages and the kink tag lists add what they confirm
++      (async () => {
++        try {
++          if (!pool4kDone) await Promise.race([poolP, sleep(20000)]);
++          if (kinkP && !kinkKeys) kinkKeys = await Promise.race([kinkP, sleep(20000).then(() => null)]);
++          if (stale()) return;
++          const n = added;
++          if (scoped) add(takeExact([...fsv4kPool.values()]), false);
++          add(nearNow(), true);
++          if (added > n) { redraw(); try { mark4kCards(); markQualityCards(); } catch (_) {} }
++        } catch (_) { /* optional */ }
++      })();
+       return added;
+     } finally {
+-      v4kBusy = false;
++      k4Active--;
++      if (!stale() && !added && !document.querySelector('#results .videos a.card[data-detail]')) { try { qualityRerender(false); } catch (_) {} }   // refresh the empty-state text
+     }
+   })();
+   holder._k4P = holder._k4P.then((r) => { if (stale()) holder._k4P = null; return r; }, (e) => { holder._k4P = null; throw e; });
+   return holder._k4P;
+ }
++
++/* The closest 4K videos come after the exact ones in the same list, with a divider before the first of them. */
++function k4PlaceSeparators() {
++  const old = document.querySelectorAll('#results .k4-near-sep');
++  if (qualityMode !== '4K' || !k4Scope || !k4Scope.exact) { old.forEach(n => n.remove()); return; }
++  document.querySelectorAll('#results .videos').forEach(grid => {
++    const sep = grid.querySelector('.k4-near-sep');
++    let first = null, before = 0;
++    for (const c of grid.querySelectorAll('a.card[data-detail]')) {
++      if (c.classList.contains('category-card')) continue;
++      const it = cardItemByLink.get(c.getAttribute('data-detail') || '');
++      if (it && it._k4near) { first = c; break; }
++      before++;
++    }
++    if (!first) { if (sep) sep.remove(); return; }
++    const title = 'Closest 4K matches';
++    const sub = before ? 'Exact matches for ' + (k4Scope.label || 'this list') + ' end above' : 'No exact 4K match for ' + (k4Scope.label || 'this list');
++    if (sep && sep.nextElementSibling === first && sep.dataset.t === title + sub) return;
++    if (sep) sep.remove();
++    const el = document.createElement('div');
++    el.className = 'k4-near-sep'; el.dataset.t = title + sub;
++    const b = document.createElement('b'); b.textContent = title;
++    const s = document.createElement('span'); s.textContent = sub;
++    el.append(b, s);
++    first.parentNode.insertBefore(el, first);
++  });
++}
++(function k4SeparatorWatch() {
++  const st = document.createElement('style');
++  st.textContent = '.k4-near-sep{grid-column:1/-1;display:flex;flex-direction:column;gap:.2rem;margin:1rem 0 .4rem;padding:.75rem 1rem;border-radius:12px;border:1px dashed rgba(130,150,210,.5);background:rgba(130,150,210,.09);color:#a9b6d8;font-size:.85rem;text-align:center}.k4-near-sep b{color:#e8edff;font-size:.95rem}';
++  document.head.appendChild(st);
++  let raf = 0;
++  const run = () => { raf = 0; try { k4PlaceSeparators(); } catch (_) {} };
++  new MutationObserver(() => { if (!raf) raf = requestAnimationFrame(run); }).observe(results, { childList: true, subtree: true });
++})();
++
++/* ---------- 4K loading screen ----------
++   Pressing 4K covers the whole page with a loading animation (no text, no shimmer). It starts at the press and lifts when the first 4K videos are
++   on screen, or when the search is over with nothing found. Safety: Esc / double click / double tap lifts it, and it never stays longer than 90 s. */
++const K4L = { on: false, ready: false, t0: 0, timer: 0, el: null };
++function k4LoaderEl() {
++  if (K4L.el) return K4L.el;
++  const st = document.createElement('style');
++  st.textContent = `
++#k4Loader{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;cursor:progress;overscroll-behavior:contain;touch-action:none;
++  background:radial-gradient(circle at 50% 46%,rgba(28,38,78,.93),rgba(5,8,17,.975) 72%);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);
++  opacity:0;visibility:hidden;transition:opacity .3s ease,visibility 0s linear .3s}
++#k4Loader.on{opacity:1;visibility:visible;transition:opacity .2s ease}
++html.k4-loading,html.k4-loading body{overflow:hidden}
++html.k4-loading #qBar{opacity:0!important}
++#k4Loader .k4l-stage{position:relative;width:min(46vmin,230px);aspect-ratio:1}
++#k4Loader .k4l-glow{position:absolute;inset:-35%;border-radius:50%;background:radial-gradient(circle,rgba(138,164,255,.3),rgba(196,181,253,.1) 45%,transparent 68%);animation:k4lBreath 2.6s ease-in-out infinite}
++#k4Loader .k4l-wave{position:absolute;inset:18%;border-radius:50%;border:2px solid rgba(138,164,255,.55);opacity:0;animation:k4lWave 2.8s cubic-bezier(.2,.6,.3,1) infinite}
++#k4Loader .k4l-wave.w2{animation-delay:1.4s}
++#k4Loader .k4l-ring{position:absolute;border-radius:50%}
++#k4Loader .k4l-ring.r1{inset:0;background:conic-gradient(from 0deg,transparent 0 50%,#8aa4ff 82%,#c4b5fd);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 6px),#000 calc(100% - 5px));mask:radial-gradient(farthest-side,transparent calc(100% - 6px),#000 calc(100% - 5px));animation:k4lSpin 1.5s linear infinite}
++#k4Loader .k4l-ring.r2{inset:13%;background:conic-gradient(from 180deg,transparent 0 55%,#67e8f9 85%,#a5f3fc);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 3px));mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 3px));animation:k4lSpin 2.3s linear infinite reverse}
++#k4Loader .k4l-ring.r3{inset:26%;border:2px dashed rgba(196,181,253,.5);animation:k4lSpin 10s linear infinite}
++#k4Loader .k4l-orbit{position:absolute;inset:-10%}
++#k4Loader .k4l-orbit i{position:absolute;inset:0;animation:k4lSpin 3.3s linear infinite;animation-delay:calc(var(--i)*-1.1s)}
++#k4Loader .k4l-orbit i::after{content:'';position:absolute;top:-4px;left:50%;width:9px;height:9px;margin-left:-4.5px;border-radius:50%;background:#fff;box-shadow:0 0 14px 3px #8aa4ff,0 0 4px 1px #fff}
++#k4Loader .k4l-core{position:absolute;inset:35%;display:grid;place-items:center;border-radius:50%;background:radial-gradient(circle at 35% 28%,#34478f,#111936);
++  box-shadow:0 0 34px rgba(138,164,255,.5),inset 0 0 18px rgba(138,164,255,.28);animation:k4lPulse 1.6s ease-in-out infinite}
++#k4Loader .k4l-core b{font:800 clamp(1.05rem,5.2vmin,1.7rem)/1 system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:.04em;
++  background:linear-gradient(135deg,#fff,#c4b5fd 60%,#8aa4ff);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 0 8px rgba(138,164,255,.7))}
++#k4Loader .k4l-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
++@keyframes k4lSpin{to{transform:rotate(360deg)}}
++@keyframes k4lPulse{0%,100%{transform:scale(.94)}50%{transform:scale(1.07)}}
++@keyframes k4lBreath{0%,100%{opacity:.65;transform:scale(.92)}50%{opacity:1;transform:scale(1.08)}}
++@keyframes k4lWave{0%{opacity:.8;transform:scale(.7)}100%{opacity:0;transform:scale(1.9)}}
++@media (prefers-reduced-motion:reduce){#k4Loader .k4l-ring.r1{animation-duration:4s}#k4Loader .k4l-ring.r2{animation-duration:6s}#k4Loader .k4l-orbit i{animation-duration:8s}#k4Loader .k4l-wave{animation-duration:6s}#k4Loader .k4l-core,#k4Loader .k4l-glow{animation-duration:4s}}`;
++  document.head.appendChild(st);
++  const el = document.createElement('div');
++  el.id = 'k4Loader'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); el.setAttribute('aria-hidden', 'true');
++  el.innerHTML = '<div class="k4l-stage"><div class="k4l-glow"></div><div class="k4l-wave"></div><div class="k4l-wave w2"></div>'
++    + '<div class="k4l-ring r1"></div><div class="k4l-ring r2"></div><div class="k4l-ring r3"></div>'
++    + '<div class="k4l-orbit"><i style="--i:0"></i><i style="--i:1"></i><i style="--i:2"></i></div>'
++    + '<div class="k4l-core"><b>4K</b></div></div><span class="k4l-sr">Loading 4K videos</span>';
++  el.addEventListener('dblclick', () => k4LoaderHide());
++  let lastTap = 0;
++  el.addEventListener('touchend', () => { const n = Date.now(); if (n - lastTap < 350) k4LoaderHide(); lastTap = n; }, { passive: true });
++  document.body.appendChild(el);
++  K4L.el = el;
++  return el;
++}
++function k4LoaderShow() {
++  const el = k4LoaderEl();
++  K4L.on = true; K4L.ready = false; K4L.t0 = Date.now();
++  document.documentElement.classList.add('k4-loading');
++  el.setAttribute('aria-hidden', 'false'); el.classList.add('on');
++  clearInterval(K4L.timer); K4L.timer = setInterval(k4LoaderTick, 150);
++}
++function k4LoaderReady() { if (K4L.on) K4L.ready = true; }       // the list is redrawn for 4K: from here on its cards / the end of the search decide
++function k4LoaderHide() {
++  if (!K4L.on) return;
++  K4L.on = false; K4L.ready = false;
++  clearInterval(K4L.timer); K4L.timer = 0;
++  document.documentElement.classList.remove('k4-loading');
++  if (K4L.el) { K4L.el.classList.remove('on'); K4L.el.setAttribute('aria-hidden', 'true'); }
++}
++function k4LoaderTick() {
++  if (!K4L.on) return;
++  const age = Date.now() - K4L.t0;
++  if (age > 90000) { k4LoaderHide(); return; }                    // never trapped
++  if (!K4L.ready || age < 700) return;                            // no flash when the answer is instant
++  if (qualityMode !== '4K') { k4LoaderHide(); return; }           // 4K was switched off / another list opened
++  const hasCards = !!document.querySelector('#results .videos a.card[data-detail]:not(.category-card)');
++  const working = k4Active > 0 || v4kBusy || !!document.querySelector('#qualityRow button.loading');
++  if (hasCards || !working) k4LoaderHide();                       // results are on screen, or the search ended (the list then says nothing was found)
++}
++document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && K4L.on) k4LoaderHide(); });
++window.addEventListener('popstate', () => k4LoaderHide());
+ /* General / All + 4K: FreeSexVideos' whole 4K list (its search for "4k") is added to the Home feed as one more group, paged on
+    scroll. BDSM / kink videos in it are tagged BDSM, so General shows the non-BDSM ones, BDSM shows its own, All shows both. */
+ const isKinkItem = (it) => {

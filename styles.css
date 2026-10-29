@@ -1,0 +1,90 @@
+/* Consolidated styles for porn-scraper - mobile-first */
+:root {
+    --bg-color: #0f0f0f;
+    --card-bg: #1e1e1e;
+    --text-main: #efefef;
+    --text-dim: #aaa;
+    --accent: #ff4500;
+    --transition-speed: 0.3s;
+    --radius: 8px;
+    --spacing: 12px;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+    margin: 0;
+    padding: 0;
+    background-color: var(--bg-color);
+    color: var(--text-main);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    -webkit-text-size-adjust: 100%;
+}
+
+body {
+    transition: background-color var(--transition-speed) ease;
+    line-height: 1.5;
+}
+
+.grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--spacing);
+    padding: var(--spacing);
+}
+
+@media (min-width: 480px) {
+    .grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (min-width: 768px) {
+    .grid { grid-template-columns: repeat(3, 1fr); gap: 16px; padding: 16px; }
+}
+@media (min-width: 1024px) {
+    .grid { grid-template-columns: repeat(4, 1fr); }
+}
+
+.video-card {
+    background: var(--card-bg);
+    border-radius: var(--radius);
+    overflow: hidden;
+    transition: transform var(--transition-speed) ease, box-shadow var(--transition-speed) ease;
+    cursor: pointer;
+}
+.video-card img { width: 100%; height: auto; display: block; aspect-ratio: 16/9; object-fit: cover; }
+.video-card:hover { transform: translateY(-5px); box-shadow: 0 10px 20px rgba(0,0,0,0.5); }
+
+.loading-shimmer {
+    background: linear-gradient(90deg, #1e1e1e 25%, #2a2a2a 50%, #1e1e1e 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite;
+}
+
+@keyframes shimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+}
+
+.fade-in { animation: fadeIn 0.5s ease-in; }
+
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.toast-notification {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    left: 20px;
+    padding: 12px 24px;
+    border-radius: 4px;
+    color: white;
+    z-index: 1000;
+    transition: opacity var(--transition-speed) ease;
+}
+@media (min-width: 480px) {
+    .toast-notification { left: auto; }
+}
+
+.toast-success { background-color: #28a745; }
+.toast-error { background-color: #dc3545; }
