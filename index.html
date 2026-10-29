@@ -6306,6 +6306,41 @@ const BDSM_4K_URLS = [
   'https://www.freesexvideos.xxx/search/fetish%204k/',
   'https://www.freesexvideos.xxx/search/bdsm%20uhd/',
 ];
+/** FreeSexVideos' own "<kink> 4K" searches (bdsm / bondage / femdom / kink / fetish ...): ONE request, results cached for 10 minutes.
+ *  Exactly like Home, every video of those searches is a BDSM-tagged 4K video. This is the fallback of EVERY BDSM section. */
+let bdsm4kFsvP = null, bdsm4kFsvAt = 0;
+function fetchBdsm4kFsv() {
+  if (bdsm4kFsvP && Date.now() - bdsm4kFsvAt < 600000) return bdsm4kFsvP;
+  bdsm4kFsvAt = Date.now();
+  bdsm4kFsvP = (async () => {
+    let results = [];
+    try {
+      const res = await fetch('/api/scrape', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ urls: BDSM_4K_URLS }) });
+      if (res.ok) results = (await res.json()).results || [];
+    } catch (_) { /* second try below */ }
+    if (!results.some(d => d && (d.items || []).length)) {
+      for (const u of BDSM_4K_URLS.slice(0, 2)) {
+        try {
+          const r = await fetch('/api/scrape', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ urls: [u], fresh: true }) });
+          if (!r.ok) continue;
+          const d = ((await r.json()).results || [])[0];
+          if (d && (d.items || []).length) { results = [d]; break; }
+        } catch (_) { /* next */ }
+      }
+    }
+    const out = [], seen = new Set();
+    results.forEach(d => ((d && d.items) || []).forEach(it => {
+      if (!it || !it.link) return;
+      const k = fourKKey(it.link);
+      if (seen.has(k)) return;
+      seen.add(k); fourKLinks.add(k); out.push(it);              // a video of a "<kink> 4K" search is a 4K video (same rule as Home)
+    }));
+    saveFourKStore();
+    if (!out.length) bdsm4kFsvP = null;                           // nothing came back: the next press tries again
+    return out;
+  })().catch(() => { bdsm4kFsvP = null; return []; });
+  return bdsm4kFsvP;
+}
 function ensureBdsm4kGroup(ss) {
   if (!ss) return Promise.resolve(false);
   if (ss.bdsm4kP) return ss.bdsm4kP;
@@ -6624,16 +6659,18 @@ function k4Near(info, kinkKeys, skip, searched, fillTo) {
 const k4Cache = new Map();
 
 let k4Active = 0;            // 4K list searches still running (they keep going after the first cards are drawn)
-async function supplement4kForList(key, token) {
+async function supplement4kForList(key, token, opts) {
+  const auto = !!(opts && opts.auto);                           // auto = no 4K button pressed (Networks / See All): only the list's own 4K videos, added to the normal list
+  const hk = auto ? '_k4Auto' : '_k4P';
   const isMix = isMixKey(key);
   const ss = isMix ? mixStateFor(key) : null, d = isMix ? null : siteData.get(key);
   if (isMix ? !ss : !d) return 0;
   if (isMix && homeFilter !== 'bdsm') return 0;                 // Home All / General: the FreeSexVideos 4K list group (ensureAll4kGroup) is the source
   const holder = isMix ? ss : d;
-  if (holder._k4P) return holder._k4P;
+  if (holder[hk]) return holder[hk];
   const info = k4ListInfo(key);
   const scoped = !!info.exact;                                  // a named list: exact matches first, the closest after them. An unnamed one (Home BDSM): one ranked list
-  const stale = () => token !== qualityToken || qualityMode !== '4K' || activeTab !== key;
+  const stale = () => auto ? (activeTab !== key) : (token !== qualityToken || qualityMode !== '4K' || activeTab !== key);
   const listItems = () => (isMix ? ss.items : (d.items || []));
   const have = new Set(listItems().map(it => (it.link || '').split('?')[0]));
   let added = 0;
@@ -6644,7 +6681,7 @@ async function supplement4kForList(key, token) {
       if (!k || have.has(k)) return;
       have.add(k);
       if (isMix) { if (ss.seen.has(k)) return; ss.seen.add(k); }
-      fresh.push({ ...it, _host: hostOf(it.link), _label: 'FreeSexVideos', _sourceId: 'freesexvideos', _feed: (info.kink || info.bdsmSection) ? 'bdsm' : 'general', _inj4k: true, _k4near: !!(near && scoped) });
+      fresh.push({ ...it, _host: hostOf(it.link), _label: 'FreeSexVideos', _sourceId: 'freesexvideos', _feed: (info.kink || info.bdsmSection) ? 'bdsm' : 'general', _inj4k: !auto, _k4near: !!(near && scoped) });
     });
     if (!fresh.length) return fresh;
     added += fresh.length;
@@ -6672,21 +6709,31 @@ async function supplement4kForList(key, token) {
     out.exact = confirm4k(out.exact); out.near = confirm4k(out.near);
     return out;
   };
-  holder._k4P = (async () => {
-    k4Active++; k4Scope = { ...info, phase: 'exact' };
+  holder[hk] = (async () => {
+    k4Active++; if (!auto) k4Scope = { ...info, phase: 'exact' };
+    // BDSM SECTIONS: the FreeSexVideos BDSM / kink 4K videos are fetched AT ONCE (one request, in parallel with the exact search) and
+    // added after the list's own exact 4K matches - nothing waits for the slow exact stage, and no unrelated 4K video is ever added.
+    if (info.bdsmSection && !auto) {
+      k4Active++;
+      fetchBdsm4kFsv().then(arr => {
+        if (stale()) return;
+        const n = added; add(arr, true);
+        if (added > n) { try { mark4kCards(); markQualityCards(); } catch (_) {} redraw(); }
+      }).catch(() => {}).finally(() => { k4Active--; });
+    }
     try {
       const ck = [info.kind, info.exact, info.fsvLinks.join(','), info.kink ? 1 : 0].join('|');
       const cached = k4Cache.get(ck);
       if (cached && Date.now() - cached.at < 600000) {          // pressed before in this list: everything at once
-        add(cached.exact, false); add(cached.near, true);
+        add(cached.exact, false); if (!auto) add(cached.near, true);
         if (added) redraw();
         try { mark4kCards(); markQualityCards(); } catch (_) {}
         return added;
       }
       const bdsmScoped = starMixScope(key) === 'bdsm';
       const poolP = ensure4kPool();
-      const kinkP = (info.kink || info.bdsmSection) ? ensureKink4kKeys() : null;
-      const nearP = searchAll([], k4ExactQueries(info).concat(k4FallbackQueries(info)));   // fetched now, shown last
+      const kinkP = (info.kink && !auto) ? ensureKink4kKeys() : null;
+      const nearP = auto ? Promise.resolve({ exact: [], near: [] }) : searchAll([], k4ExactQueries(info).concat(k4FallbackQueries(info)));   // fetched now, shown last
       const exactKeys = new Set(), exactList = [];
       const takeExact = (arr, force) => {                       // only videos that match the FULL name (or come from the opened section itself) are accurate; best match first
         const ranked = [];
@@ -6714,7 +6761,7 @@ async function supplement4kForList(key, token) {
         const items = [];
         await crawlFsvList(link, 60, (batch) => { if (!live()) return; items.push(...batch); commit(takeExact(batch.filter(known4k), true)); }).catch(() => 0);
         const unknown = items.filter(it => !known4k(it));         // not in the 4K list (yet): read the video page tags, 6 at a time
-        if (unknown.length && live()) { try { await verify4kItems(unknown, 150, () => !live()); } catch (_) {} commit(takeExact(unknown.filter(known4k), true)); }
+        if (unknown.length && live()) { try { await verify4kItems(unknown, auto ? 24 : 150, () => !live()); } catch (_) {} commit(takeExact(unknown.filter(known4k), true)); }
       };
       const sectionP = Promise.all(info.fsvLinks.slice(0, 4).map(crawlSection));
       //    a2) the section's FreeSexVideos page found by its full name (pornstar /models/, network /sites/, genre /categories/ or /tags/): ALL its videos, its 4K ones are the match
@@ -6728,7 +6775,7 @@ async function supplement4kForList(key, token) {
         if (ok && live()) await crawlSection(u);
       }));
       //    b) FreeSexVideos' own search for the FULL name, many pages deep: "bella rossi", "bella rossi 4k", "4k bella rossi"
-      const nameQ = info.exact ? [[info.exact, 20], [info.exact + ' 4k', 12], ['4k ' + info.exact, 12]] : [];
+      const nameQ = info.exact ? (auto ? [[info.exact + ' 4k', 6]] : [[info.exact, 20], [info.exact + ' 4k', 12], ['4k ' + info.exact, 12]]) : [];
       const nameP = Promise.all(nameQ.map(([q, pages]) => (async () => {
         const items = [];
         await crawlFsvList(FSV_SEARCH(q), pages, (batch) => { if (!live()) return; items.push(...batch); commit(takeExact(batch.filter(it => known4k(it) && k4Tier(it, info) >= 1))); }).catch(() => 0);
@@ -6740,8 +6787,9 @@ async function supplement4kForList(key, token) {
       if (!fsv4kPool.size) await Promise.race([poolP, sleep(6000)]);
       if (stale()) return added;
       if (scoped) commit(takeExact([...fsv4kPool.values()]));
+      if (auto) return added;                                   // auto (Networks): the list's own 4K videos only
       // 3) only now - the exact stage is finished - the closest matches go AFTER the exact ones
-      k4Scope = { ...info, phase: 'closest' };
+      if (!auto) k4Scope = { ...info, phase: 'closest' };
       const found = await nearP;
       if (stale()) return added;
       let kinkKeys = null;
@@ -6773,8 +6821,8 @@ async function supplement4kForList(key, token) {
       if (!stale() && !added && !document.querySelector('#results .videos a.card[data-detail]')) { try { qualityRerender(false); } catch (_) {} }   // refresh the empty-state text
     }
   })();
-  holder._k4P = holder._k4P.then((r) => { if (stale()) holder._k4P = null; return r; }, (e) => { holder._k4P = null; throw e; });
-  return holder._k4P;
+  holder[hk] = holder[hk].then((r) => { if (stale()) holder[hk] = null; return r; }, (e) => { holder[hk] = null; throw e; });
+  return holder[hk];
 }
 
 /* The closest 4K videos come after the exact ones in the same list, with a divider before the first of them. */
@@ -9539,8 +9587,9 @@ function bindStudioMoreLinks(root) {
       const openMix = async (members, ctxSid) => {
         members.key = netKeyOf(name);
         if (ctxSid) { activeSourceId = ctxSid; activeFeedId = feedOfSource(ctxSid).id; renderSiteTabs(); }   // the section it was opened from (BDSM stays BDSM)
-        try { await Promise.race([load4kSet(), qWait(4000)]); } catch (_) {}                                 // 4K must be known before the feed is ordered
-        openTagMix(TAGMIX_PREFIX + 'net-' + String(members.key).replace(/\s+/g, '-'), name, members);
+        const tkey = TAGMIX_PREFIX + 'net-' + String(members.key).replace(/\s+/g, '-');
+        try { await openTagMix(tkey, name, members); } catch (_) {}
+        try { supplement4kForList(tkey, 0, { auto: true }).catch(() => {}); } catch (_) {}                   // the network's 4K videos are found in the background and put first
       };
       if (reg && reg.members.length > 1) {
         const members = reg.members.map(m => ({ ...m }));
@@ -9569,7 +9618,10 @@ function bindStudioMoreLinks(root) {
       activeFeedId = feedOfSource(src.id).id;
       renderSiteTabs();
     }
-    openCategoryFeed(link, name);
+    Promise.resolve(openCategoryFeed(link, name)).then(() => {
+      if (studioTab !== NETWORKS_TAB) return;
+      try { supplement4kForList(feedKeyByLink.get(link) || link, 0, { auto: true }).catch(() => {}); } catch (_) {}     // the network's 4K videos are found in the background and put first
+    }).catch(() => {});
   };
   const base = root || results;
   const targets = new Set();
@@ -9861,12 +9913,16 @@ function generalPreviewCount() {
    A network that only exists on BDSMHole (720p) used to open as a plain BDSMHole listing. Its own FreeSexVideos page
    (/sites/<name>/, accepted only when the page title carries the full name) is now read too, so its 4K videos lead. */
 const netFsvCache = new Map();                 // normalized network name -> Promise<{ link, sid, label, page } | null>
+let netFsvActive = 0; const netFsvWaiters = [];
+const netFsvGate = async () => { if (netFsvActive >= 3) await new Promise(r => netFsvWaiters.push(r)); netFsvActive++; };
+const netFsvRelease = () => { netFsvActive--; const w = netFsvWaiters.shift(); if (w) w(); };
 function netFsvMember(name) {
   const exact = k4Norm(k4CleanName(name, false));
   if (!exact) return Promise.resolve(null);
   if (netFsvCache.has(exact)) return netFsvCache.get(exact);
   const u = 'https://www.freesexvideos.xxx/sites/' + exact.replace(/ /g, '-') + '/';
   const pr = (async () => {
+    await netFsvGate();
     try {
       const res = await fetch('/api/scrape', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ urls: [u] }) });
       if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -9874,6 +9930,7 @@ function netFsvMember(name) {
       if (r && !r.error && (r.items || []).length && (' ' + k4Norm(r.page_title || '') + ' ').includes(' ' + exact + ' ')) return { link: u, sid: 'freesexvideos', label: 'FreeSexVideos', page: r };
       return null;                             // no such network page on FreeSexVideos
     } catch (e) { netFsvCache.delete(exact); return null; }   // a failed read is tried again next time
+    finally { netFsvRelease(); }
   })();
   netFsvCache.set(exact, pr);
   return pr;
@@ -9916,18 +9973,23 @@ function pumpStudioPreviews() {
     studioPreviewActive++;
     (async () => {
       const nm = sec.getAttribute('data-name') || '';
-      const [res, fsvM] = await Promise.all([
-        fetch('/api/scrape', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ urls: [link] }) }),
-        isFreeSexVideos(link) ? Promise.resolve(null) : netFsvMember(nm).catch(() => null),
-      ]);
+      const res = await fetch('/api/scrape', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ urls: [link] }) });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const json = await res.json();
       const data = (json.results || [])[0] || {};
-      const fsvItems = fsvM && fsvM.page ? (fsvM.page.items || []).map(it => ({ ...it, _host: 'www.freesexvideos.xxx', _label: 'FreeSexVideos', _sourceId: 'freesexvideos' })) : [];
-      try { if (fsvItems.length) await Promise.race([load4kSet(), qWait(4000)]); } catch (_) {}     // 4K must be known before the row is ordered
       const seen = new Set();
-      const all = fsvItems.concat(data.items || []).filter(it => { const k = it && it.link ? it.link.split('?')[0] : ''; if (!k || seen.has(k)) return false; seen.add(k); return true; });
-      return prio4k(all).slice(0, 24);                                                           // the network's 4K videos first
+      const base = (data.items || []).filter(it => { const k = it && it.link ? it.link.split('?')[0] : ''; if (!k || seen.has(k)) return false; seen.add(k); return true; }).slice(0, 24);
+      if (!isFreeSexVideos(link) && nm) {                          // in the background: the network's own FreeSexVideos videos, its 4K ones first
+        netFsvMember(nm).then(m => {
+          if (!m || !m.page) return;
+          const fsv = (m.page.items || []).map(it => ({ ...it, _host: 'www.freesexvideos.xxx', _label: 'FreeSexVideos', _sourceId: 'freesexvideos' }));
+          const sk = new Set(); const all = fsv.concat(base).filter(it => { const k = it && it.link ? it.link.split('?')[0] : ''; if (!k || sk.has(k)) return false; sk.add(k); return true; });
+          const merged = prio4k(all).slice(0, 24);
+          studioPreviewCache.set(link, merged);
+          if (sec.isConnected && merged.some(it => isFreeSexVideos(it.link) && itemQuality(it) === '4K')) { sec.setAttribute('data-preview-link', link); const row = sec.querySelector('.studio-row'); if (row) row.setAttribute('data-slots', row.getAttribute('data-slots') || String(generalPreviewCount())); fillStudioPreview(sec, merged); }
+        }).catch(() => {});
+      }
+      return prio4k(base);
     })().then(items => {
       studioPreviewCache.set(link, items);
       if (sec.isConnected) fillStudioPreview(sec, items);
