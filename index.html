@@ -2160,6 +2160,96 @@ body.fav-panel-open { overflow: hidden; }
     .status { font-size: 0.68rem; padding: 0.25rem 0.6rem; }
   }
 
+
+
+/* Responsive layout + low-cost rendering overrides */
+html { min-width: 0; overflow-x: clip; }
+body { padding: clamp(.45rem, 1.8vw, 1.5rem); overflow-x: clip; }
+.app { width: 100%; min-width: 0; }
+.app > *, .feed, .feed-header, .feed-controls-sticky, .videos, .section-loading,
+.cams-grid, .cat-search-bar, .cat-filter-bar, .tabs, .controls { min-width: 0; max-width: 100%; }
+.videos, .section-loading {
+  grid-template-columns: repeat( auto-fit, minmax(min(100%, 220px), 1fr) );
+  gap: clamp(.5rem, 1.2vw, 1rem);
+  padding: clamp(.55rem, 1.5vw, 1.2rem);
+}
+.videos > *, .section-loading > *, .card, .card .info { min-width: 0; }
+.card, .cam-card { content-visibility: auto; contain-intrinsic-size: auto 290px; }
+.card:hover, .cam-card:hover { transform: translateY(-1px); }
+.feed-header { padding: clamp(.65rem, 1.5vw, 1rem) clamp(.7rem, 2vw, 1.4rem); }
+.feed-controls-sticky { padding-inline: clamp(.5rem, 1.5vw, 1rem); }
+.search-bar, .feed > .search-bar { min-width: 0; flex-wrap: wrap; padding-inline: clamp(.5rem, 2vw, 1.4rem); }
+.search-bar input, .feed > .search-bar input, .cat-search-bar input { min-width: 0; width: 100%; }
+.tabs { overflow-x: auto; flex-wrap: nowrap; max-width: 100%; scrollbar-width: thin; }
+.tab { flex: 0 0 auto; }
+.controls { gap: .4rem; margin-bottom: 1rem; }
+button.action, .cat-filter-btn, button.mix-filter-chip { min-height: 38px; touch-action: manipulation; }
+.mix-filter-row { min-width: 0; }
+.site-actions, .badges { min-width: 0; max-width: 100%; }
+.feed-url { overflow-wrap: anywhere; }
+img { max-width: 100%; }
+@media (min-width: 1500px) {
+  .videos, .section-loading { grid-template-columns: repeat(auto-fit, minmax(245px, 1fr)); }
+}
+@media (max-width: 900px) {
+  .videos, .section-loading { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
+  .feed-controls-sticky { max-height: min(38vh, 18rem); }
+  .feed-header { gap: .65rem; }
+}
+@media (max-width: 600px) {
+  body { padding: .4rem; }
+  header { gap: .55rem; margin-bottom: .65rem; }
+  .app > header.section-nav-sticky { padding: .35rem 0 .45rem; gap: .35rem; }
+  .brand { gap: .45rem; }
+  .brand-name { letter-spacing: .08em; }
+  .global-filter { flex-wrap: wrap; }
+  .global-filter .mix-filter-chip { min-height: 34px; }
+  .videos, .section-loading { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; padding: .45rem; }
+  .card { border-radius: .65rem; }
+  .card .info { padding: .45rem .5rem .55rem; }
+  .title { font-size: .76rem; line-height: 1.3; margin-bottom: .3rem; }
+  .meta { font-size: .59rem; gap: .25rem .4rem; }
+  .card-stars { font-size: .64rem; }
+  :root { --card-info-h: 7.8rem; }
+  .cams-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; padding: .45rem; }
+  .feed { border-radius: .8rem; }
+  .feed-controls-sticky { max-height: 36vh; padding: .4rem; }
+  .feed-header { padding: .6rem .65rem; }
+  .cat-search-bar, .cat-filter-bar { padding: .55rem .65rem; }
+  .main-player { border-radius: .8rem; margin-bottom: .8rem; }
+  .main-player-head { padding: .6rem .7rem; gap: .5rem; }
+  .main-player-title { font-size: .85rem; }
+  .footer { margin-top: 1rem; }
+}
+@media (max-width: 360px) {
+  .videos, .section-loading { grid-template-columns: minmax(0, 1fr); }
+  .cams-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .brand-name { font-size: .95rem; }
+  .global-filter .mix-filter-chip { min-width: 0; padding-inline: .45rem; }
+  .pc-time { display: none; }
+}
+@media (min-width: 601px) and (max-width: 1100px) {
+  .videos, .section-loading { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 1101px) {
+  .videos, .section-loading { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card, .cam-card, .search-bar input, button.mix-filter-chip { transition: none !important; }
+}
+
+
+
+/* Final desktop rule: preserve the original fixed card count while browser zoom changes.
+   Fine-pointer desktop/laptop devices always keep 4 cards per row; touch/mobile keeps its responsive layout. */
+@media (hover: hover) and (pointer: fine) {
+  .videos, .section-loading,
+  .studio-list.series-grid,
+  .cams-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  }
+  .tg-grid { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; }
+}
 </style>
 <!-- base target is set dynamically by the PWA script (only _blank in browser, _self in standalone) -->
 <base>
@@ -17102,5 +17192,39 @@ function render() {
   }
 })();
 </script>
+
+<script>
+/* Keep off-screen thumbnails from competing with the first visible cards. This only changes image scheduling,
+   not scraper requests, card order, or pagination state. */
+(function () {
+  function tuneImages(root) {
+    const imgs = [];
+    if (root && root.nodeType === 1 && root.matches && root.matches('.card img, .cam-card img, .search-skeleton-card img')) imgs.push(root);
+    if (root && root.querySelectorAll) imgs.push(...root.querySelectorAll('.card img, .cam-card img'));
+    imgs.forEach((img) => {
+      if (!img.hasAttribute('decoding')) img.decoding = 'async';
+      if (!img.hasAttribute('loading')) {
+        const card = img.closest('.card, .cam-card');
+        const grid = card && card.parentElement;
+        const firstCards = grid ? Array.from(grid.children).filter(el => el.matches && el.matches('.card, .cam-card')).slice(0, 8) : [];
+        img.loading = card && firstCards.includes(card) ? 'eager' : 'lazy';
+      }
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => tuneImages(document), { once: true });
+  else tuneImages(document);
+  if ('MutationObserver' in window && document.body) {
+    let queued = false;
+    const observer = new MutationObserver((records) => {
+      if (queued) return;
+      queued = true;
+      const run = () => { queued = false; records.forEach(r => r.addedNodes.forEach(n => { if (n.nodeType === 1) tuneImages(n); })); };
+      if ('requestAnimationFrame' in window) requestAnimationFrame(run); else setTimeout(run, 30);
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  }
+})();
+</script>
+
 </body>
 </html>
