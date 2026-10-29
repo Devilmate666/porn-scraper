@@ -1,0 +1,61 @@
+name: Scrape manual (full scrape on demand)
+
+# Manual trigger only — run this from the GitHub Actions tab whenever you want fresh data.
+# Keeps the 12-hour scheduled scrape-full.yml untouched.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scrape-manual
+  cancel-in-progress: false
+
+env:
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+jobs:
+  scrape:
+    name: Manual full scrape
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: KV namespaces
+        id: ns
+        run: bash .github/scripts/kv_ids.sh
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+          pip install requests httpx beautifulsoup4 lxml
+
+      - name: Cache the headless browser
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-v1
+
+      - name: Install the headless browser (lemoncams.com is JavaScript-only)
+        run: |
+          pip install playwright
+          playwright install --with-deps chromium
+
+      - name: Run scraper
+        env:
+          CACHE_KV_NAMESPACE_ID: ${{ steps.ns.outputs.cache_ns_id }}
+          SCRAPE_DATA_KV_NAMESPACE_ID: ${{ steps.ns.outputs.scrape_ns_id }}
+          CAMS_CRAWL_SECONDS: '300'
+          CAMS_CRAWL_PAGES: '80'
+          SCRAPE_BUDGET_SECONDS: '2000'
+          MAX_KV_WRITES: '180'
+        run: python scraper_kv.py
