@@ -1,0 +1,289 @@
+--- index.orig.html	2026-10-29 07:29:29.270560342 +0000
++++ proj/porn-scraper-main/index.html	2026-10-29 07:30:09.250760951 +0000
+@@ -4100,7 +4100,7 @@
+         mark4kCards();
+         serverOk = true;
+         const fresh = sd.ts && (Date.now() / 1000 - Number(sd.ts)) < 48 * 3600;
+-        if (sd.complete && fresh) { fourKTrust = true; serverTrust = true; }
++        if (sd.complete && fresh) { fourKTrust = true; serverTrust = true; try { mark4kCards(); markQualityCards(); prio4kStudioRows(); } catch (_) {} }
+       }
+     } catch (e) { /* no server list: the page's own crawl below does the job */ }
+     if (!serverTrust) try {                                      // 2) fallback: read the site's 4K search here
+@@ -4131,7 +4131,7 @@
+       if (crawlEnded && fourKLinks.size) { fourKTrust = true; try { localStorage.setItem(FOURK_DONE_STORE, String(Date.now())); } catch (_) {} }
+     } catch (e) { console.warn('[4k list]', e); }
+     fourKLoading = false;
+-    try { markQualityCards(); applyQualityFilter(); } catch (_) { /* quality module not ready */ }
++    try { mark4kCards(); markQualityCards(); applyQualityFilter(); prio4kStudioRows(); } catch (_) { /* quality module not ready */ }
+     // Now that 4K links are known, re-render so 4K FreeSexVideos videos are
+     // correctly classified as 4K (not 720p) in quality pagination.
+     // For 720p filter, avoid re-rendering here to prevent layout jumps/reordering
+@@ -4181,6 +4181,7 @@
+ const RE_RES_4K = /(?:^|[^0-9])(?:3840|4096)\s*[x\u00d7*]\s*2160(?:[^0-9]|$)|(?:^|[^0-9])2160\s*[x\u00d7*]\s*(?:3840|4096)(?:[^0-9]|$)/i;
+ function is4kItem(item) {
+   if (!item) return false;
++  if (item._inj4k || item._k4near) return true;                                           // added by the 4K search: confirmed 4K, tagged 4K from the first draw
+   if (item.link && fourKLinks.has(fourKKey(item.link))) return true;
+   if (item.is_4k === true || item.is4k === true || item.is_uhd === true) return true;     // the server already marked it (scraper's 4K list / tags)
+   const hgt = Number(item.height || item.video_height || 0), wid = Number(item.width || item.video_width || 0);
+@@ -4290,6 +4291,19 @@
+   return '';
+ }
+ const cardQuality = (c) => qualityOfLink(c.getAttribute('data-detail') || '', c.getAttribute('data-4k') === '1');
++/* STRICT 720p / 4K SEPARATION (FreeSexVideos): a video is EITHER 4K or 720p, never both and never "720p first, 4K a moment later".
++   - 4K: the 4K tag is on the card from the first draw as soon as the video is known to be 4K;
++   - 720p: only once it is CERTAIN the video is not 4K (the complete 4K list is loaded, or the video's own page was read);
++   - until then the card carries NO quality tag (instead of a 720p tag that flips to 4K when the data arrives). */
++function fsvQualityCertain(link) {
++  const k = fourKKey(link);
++  return fourKLinks.has(k) || fsv4kPool.has(k) || fourKTrust || fsvChecked.has(k);
++}
++function qualityBadgeOf(link, is4k) {
++  const q = qualityOfLink(link, is4k);
++  if (q === '720p' && isFreeSexVideos(link) && !fsvQualityCertain(link)) return '';
++  return q;
++}
+ function markQualityCards() {
+   document.querySelectorAll('#results a.card[data-detail]').forEach(c => {
+     if (c.classList.contains('category-card')) return;
+@@ -4298,7 +4312,7 @@
+     if (c.getAttribute('data-4k') === '1') { if (old) old.remove(); return; }     // the 4K badge is already there
+     const q = cardQuality(c);
+     if (!q || q === '4K') { if (old) old.remove(); return; }
+-    if (q === '720p' && isFreeSexVideos(c.getAttribute('data-detail') || '') && !fsvChecked.has(fourKKey(c.getAttribute('data-detail') || ''))) { if (old) old.remove(); return; }   // not read yet: no label rather than a wrong one
++    if (q === '720p' && isFreeSexVideos(c.getAttribute('data-detail') || '') && !fsvQualityCertain(c.getAttribute('data-detail') || '')) { if (old) old.remove(); return; }   // not certain yet: no label rather than a wrong one
+     if (!old) th.insertAdjacentHTML('beforeend', '<span class="qual-badge" data-q="' + q + '">' + q + '</span>');
+     else if (old.textContent !== q) { old.textContent = q; old.setAttribute('data-q', q); }
+   });
+@@ -4530,7 +4544,7 @@
+ }
+ let v4kBusy = false;
+ let k4Scope = null;            // the list a 4K search runs for: the list's info + phase ('exact' | 'closest')
+-const emptyFeedMsg = () => qualityMode ? ((v4kBusy || (typeof k4Active !== 'undefined' && k4Active > 0)) ? (qualityMode === '4K' && k4Scope && k4Scope.label ? `Searching exact 4K videos for ${k4Scope.label}…` : `Looking for ${qualityMode} videos…`) : `No ${qualityMode} videos found in this list.`) : 'No video previews found.';
++const emptyFeedMsg = () => qualityMode ? ((v4kBusy || (typeof k4Active !== 'undefined' && k4Active > 0)) ? (qualityMode === '4K' && k4Scope && k4Scope.label ? `Searching exact 4K videos for ${k4Scope.label}…` : `Looking for ${qualityMode} videos…`) : (qualityMode === '4K' && k4Scope && k4Scope.bdsmSection ? 'No BDSM / kink 4K videos found in this list.' : `No ${qualityMode} videos found in this list.`)) : 'No video previews found.';
+ async function verify4kInList(want, token) {
+   v4kBusy = true;
+   try { await verify4kInListRun(want, token); }
+@@ -4835,6 +4849,7 @@
+   const id = `v-${si}-${Math.random().toString(36).slice(2,10)}`;
+   const cm = cardMetaFor(item);
+   const is4k = is4kItem(item);
++  const qb = is4k ? '' : qualityBadgeOf(item.link, false);          // 4K straight away, 720p only when certain, else no tag yet
+   const main = item._main && item._main.name ? item._main : null;      // My Mix: the saved star / tag this video came from
+   const placeholder = poster ||
+     'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+@@ -4847,7 +4862,7 @@
+            onload="this.parentElement.classList.remove('poster-loading')"
+            onerror="this.style.opacity=0;this.parentElement.classList.remove('poster-loading')">
+       ${item.duration ? `<span class="dur-badge">${escapeHtml(item.duration)}</span>` : ''}
+-      ${is4k ? '<span class="q4k-badge">4K</span>' : (qualityOfLink(item.link, false) ? `<span class="qual-badge" data-q="${qualityOfLink(item.link, false)}">${qualityOfLink(item.link, false)}</span>` : '')}
++      ${is4k ? '<span class="q4k-badge">4K</span>' : (qb ? `<span class="qual-badge" data-q="${qb}">${qb}</span>` : '')}
+     </div>
+     <div class="info">
+       <div class="title">${title}</div>
+@@ -6502,7 +6517,7 @@
+ }
+ function k4ListInfo(key) {
+   const kind = k4KindOf(key);
+-  if (kind === 'home') return { name: '', exact: '', words: [], tokens: [], kink: true, series: false, kind, label: '', fsvLinks: [] };
++  if (kind === 'home') return { name: '', exact: '', words: [], tokens: [], kink: true, bdsmSection: true, series: false, kind, label: '', fsvLinks: [] };
+   const mix = tagMixes.get(key), site = sites.find(s => s.url === key), d = siteData.get(key) || {};
+   let raw = (mix && mix.name) || (site && site.name) || '', fromTitle = false;
+   if (!String(raw).trim() && d.page_title) { raw = d.page_title; fromTitle = true; }
+@@ -6529,7 +6544,11 @@
+     : (bdsmHole || nameKink || (typeof globalFilter !== 'undefined' && globalFilter === 'bdsm') || starMixScope(key) === 'bdsm');
+   const series = /\/series(\/|$)/i.test(key) || members.some(m => m && /\/series(\/|$)/i.test(String(m.link || '')));
+   const label = name ? (K4_KIND_LABEL[kind] ? K4_KIND_LABEL[kind] + ': ' + name : name) : '';
+-  return { name, exact, words: exact.split(' ').filter(Boolean), tokens: [...new Set(tokens)].slice(0, 6), kink, series, kind, label, fsvLinks };
++  // EVERY BDSM section (BDSM chip, BDSM tab, BDSMHole lists, BDSM-scoped pornstar / network / tag / category): when its own 4K search finds
++  // nothing (or little), the fallback is BDSM / kink TAGGED 4K videos only - exactly like Home - never unrelated 4K videos.
++  const bdsmSection = !!(bdsmHole || nameKink || (typeof globalFilter !== 'undefined' && globalFilter === 'bdsm') || starMixScope(key) === 'bdsm'
++    || (typeof activeFeedId !== 'undefined' && activeFeedId === 'bdsm'));
++  return { name, exact, words: exact.split(' ').filter(Boolean), tokens: [...new Set(tokens)].slice(0, 6), kink, bdsmSection, series, kind, label, fsvLinks };
+ }
+ /** The searches that name the list itself ("brazzers 4k", "bella rossi 4k"): the network / pornstar / tag / genre / category name goes into the search. */
+ function k4ExactQueries(info) {
+@@ -6539,10 +6558,10 @@
+ function k4FallbackQueries(info) {
+   const q = [], nm = info.tokens.slice(0, 4).join(' ');
+   if (nm) {
+-    if (info.kink && !KINK_WORDS_RX.test(nm)) q.push(nm + ' bdsm 4k');
++    if ((info.kink || info.bdsmSection) && !KINK_WORDS_RX.test(nm)) q.push(nm + ' bdsm 4k');
+     if (info.tokens.length > 1) info.tokens.slice(0, 3).forEach(w => q.push(w + ' 4k'));
+   }
+-  if (info.kink) q.push('bdsm 4k', '4k bdsm', 'bondage 4k', 'femdom 4k', 'kink 4k', 'fetish 4k');
++  if (info.kink || info.bdsmSection) q.push('bdsm 4k', '4k bdsm', 'bondage 4k', 'femdom 4k', 'kink 4k', 'fetish 4k');
+   return [...new Set(q)].slice(0, 10);                          // /api/scrape takes 12 urls per request: 2 exact + up to 10 closest = ONE request
+ }
+ /** The FreeSexVideos page of the opened section itself, guessed from its FULL name (checked before use: its page title must carry the name). */
+@@ -6593,10 +6612,11 @@
+   fsv4kPool.forEach((it, k) => consider(it, k, false));
+   const byScore = (a, b) => (b.ov - a.ov) || ((b.fromSearch ? 1 : 0) - (a.fromSearch ? 1 : 0)) || (a.idx - b.idx);
+   let main, rest;
+-  if (info.kink) { main = scored.filter(s => s.kinkHit).sort(byScore); rest = scored.filter(s => !s.kinkHit).sort(byScore); }
++  const kinkOnly = !!(info.kink || info.bdsmSection);          // BDSM sections: the fallback is kink-tagged 4K ONLY (no unrelated filler)
++  if (kinkOnly) { main = scored.filter(s => s.kinkHit).sort(byScore); rest = []; }
+   else { main = scored.filter(s => s.ov > 0 || s.fromSearch).sort(byScore); rest = scored.filter(s => !(s.ov > 0 || s.fromSearch)); }
+   const out = main.slice(0, k4Target() * 2);
+-  if (out.length < fillTo) out.push(...rest.slice(0, fillTo - out.length));
++  if (!kinkOnly && out.length < fillTo) out.push(...rest.slice(0, fillTo - out.length));
+   return out.map(s => s.it);
+ }
+ 
+@@ -6624,7 +6644,7 @@
+       if (!k || have.has(k)) return;
+       have.add(k);
+       if (isMix) { if (ss.seen.has(k)) return; ss.seen.add(k); }
+-      fresh.push({ ...it, _host: hostOf(it.link), _label: 'FreeSexVideos', _sourceId: 'freesexvideos', _feed: info.kink ? 'bdsm' : 'general', _inj4k: true, _k4near: !!(near && scoped) });
++      fresh.push({ ...it, _host: hostOf(it.link), _label: 'FreeSexVideos', _sourceId: 'freesexvideos', _feed: (info.kink || info.bdsmSection) ? 'bdsm' : 'general', _inj4k: true, _k4near: !!(near && scoped) });
+     });
+     if (!fresh.length) return fresh;
+     added += fresh.length;
+@@ -6663,8 +6683,9 @@
+         try { mark4kCards(); markQualityCards(); } catch (_) {}
+         return added;
+       }
++      const bdsmScoped = starMixScope(key) === 'bdsm';
+       const poolP = ensure4kPool();
+-      const kinkP = info.kink ? ensureKink4kKeys() : null;
++      const kinkP = (info.kink || info.bdsmSection) ? ensureKink4kKeys() : null;
+       const nearP = searchAll([], k4ExactQueries(info).concat(k4FallbackQueries(info)));   // fetched now, shown last
+       const exactKeys = new Set(), exactList = [];
+       const takeExact = (arr, force) => {                       // only videos that match the FULL name (or come from the opened section itself) are accurate; best match first
+@@ -6673,6 +6694,7 @@
+           if (!it || !it.link) return;
+           const k = fourKKey(it.link);
+           if (exactKeys.has(k)) return;
++          if (bdsmScoped && !KINK_WORDS_RX.test(k4Fields(it, info.kind).all)) return;   // BDSM-scoped list: BDSM / kink tagged videos only
+           const t = force ? 4 : k4Tier(it, info);
+           if (t >= 1) { exactKeys.add(k); ranked.push([t, it]); }
+         });
+@@ -9063,7 +9085,7 @@
+   const link = escapeHtml(section.link || '');
+   const countLabel = 'See All';        // no video numbers: just "See All Videos"
+ 
+-  const videos = section.videos || [];
++  const videos = prio4k((section.videos || []).slice());          // the network's 4K videos first
+   const hasVideos = videos.length > 0;
+ 
+   // BDSM networks: the index has no preview videos, so they get the same layout as General (name, See All button, a row
+@@ -9512,16 +9534,34 @@
+     const link = el.getAttribute('data-link');
+     const name = el.getAttribute('data-name') || 'Series';
+     if (!link) return;
+-    if (studioTab === NETWORKS_TAB) {                                  // a network found on BDSMHole AND FreeSexVideos: one combined feed
++    if (studioTab === NETWORKS_TAB) {                                  // a network found on BDSMHole AND FreeSexVideos: one combined feed, its 4K videos first
+       const reg = mergedNetworks.get(netKeyOf(name));
+-      if (reg && reg.members.length > 1) {
+-        const members = reg.members.map(m => ({ ...m }));
++      const openMix = async (members, ctxSid) => {
+         members.key = netKeyOf(name);
+-        if (members[0].sid) { activeSourceId = members[0].sid; activeFeedId = feedOfSource(members[0].sid).id; renderSiteTabs(); }
++        if (ctxSid) { activeSourceId = ctxSid; activeFeedId = feedOfSource(ctxSid).id; renderSiteTabs(); }   // the section it was opened from (BDSM stays BDSM)
++        try { await Promise.race([load4kSet(), qWait(4000)]); } catch (_) {}                                 // 4K must be known before the feed is ordered
+         openTagMix(TAGMIX_PREFIX + 'net-' + String(members.key).replace(/\s+/g, '-'), name, members);
++      };
++      if (reg && reg.members.length > 1) {
++        const members = reg.members.map(m => ({ ...m }));
++        const ctx = members[0].sid;
++        members.sort((a, b) => (b.sid === 'freesexvideos' ? 1 : 0) - (a.sid === 'freesexvideos' ? 1 : 0));   // FreeSexVideos (the 4K source) first
++        openMix(members, ctx);
++        return;
++      }
++      if (!isFreeSexVideos(link)) {                                    // a network that only has a BDSMHole page: add its own FreeSexVideos page so its 4K videos lead
++        netFsvMember(name).then(m => {
++          if (m) {
++            const s0 = sourceForUrl(link);
++            openMix([{ link: m.link, sid: m.sid, label: m.label }, { link, sid: s0 ? s0.id : '', label: s0 ? siteNameOf(s0.id) : hostOf(link) }], s0 ? s0.id : '');
++          } else openSingle(link, name);                               // no FreeSexVideos page for it: the plain listing
++        }).catch(() => openSingle(link, name));
+         return;
+       }
+     }
++    openSingle(link, name);
++  };
++  const openSingle = (link, name) => {
+     // Prefer the real site for this series URL (Superporn, etc.)
+     const src = sourceForUrl(link);
+     if (src) {
+@@ -9625,6 +9665,7 @@
+     bindStudioMoreLinks(root);
+     fitStudioRows(root);
+     hydrateStudioPreviews(root);
++    try { mark4kCards(); prio4kStudioRows(root); } catch (_) {}
+   });
+   bindStudioSearch();
+   bindStudioChips();
+@@ -9816,6 +9857,39 @@
+   tally.forEach((c, n) => { if (c > bestC || (c === bestC && n > best)) { best = n; bestC = c; } });
+   return best || 4;
+ }
++/* ---------- Networks: a network's 4K videos come FIRST, outside (preview row) and inside (See All) ----------
++   A network that only exists on BDSMHole (720p) used to open as a plain BDSMHole listing. Its own FreeSexVideos page
++   (/sites/<name>/, accepted only when the page title carries the full name) is now read too, so its 4K videos lead. */
++const netFsvCache = new Map();                 // normalized network name -> Promise<{ link, sid, label, page } | null>
++function netFsvMember(name) {
++  const exact = k4Norm(k4CleanName(name, false));
++  if (!exact) return Promise.resolve(null);
++  if (netFsvCache.has(exact)) return netFsvCache.get(exact);
++  const u = 'https://www.freesexvideos.xxx/sites/' + exact.replace(/ /g, '-') + '/';
++  const pr = (async () => {
++    try {
++      const res = await fetch('/api/scrape', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ urls: [u] }) });
++      if (!res.ok) throw new Error('HTTP ' + res.status);
++      const r = ((await res.json()).results || [])[0];
++      if (r && !r.error && (r.items || []).length && (' ' + k4Norm(r.page_title || '') + ' ').includes(' ' + exact + ' ')) return { link: u, sid: 'freesexvideos', label: 'FreeSexVideos', page: r };
++      return null;                             // no such network page on FreeSexVideos
++    } catch (e) { netFsvCache.delete(exact); return null; }   // a failed read is tried again next time
++  })();
++  netFsvCache.set(exact, pr);
++  return pr;
++}
++/** 4K videos first inside every network row (stable: 4K in their order, then the rest in theirs). */
++function prio4kStudioRows(root) {
++  (root && root.querySelectorAll ? root : document).querySelectorAll('#results .studio-row').forEach(row => {
++    const cards = [...row.querySelectorAll(':scope > a.card')];
++    if (cards.length < 2) return;
++    const four = cards.filter(c => c.getAttribute('data-4k') === '1');
++    if (!four.length) return;
++    const want = four.concat(cards.filter(c => c.getAttribute('data-4k') !== '1'));
++    if (want.every((c, i) => c === cards[i])) return;
++    want.forEach(c => row.appendChild(c));
++  });
++}
+ const studioPreviewCache = new Map();          // network link -> [items]
+ const studioPreviewQueue = [];
+ let studioPreviewActive = 0, studioPreviewIO = null;
+@@ -9829,8 +9903,9 @@
+   row.classList.remove('studio-row-pending');
+   const slots = Number(row.getAttribute('data-slots')) || generalPreviewCount();
+   items = items.slice(0, slots);
+-  row.innerHTML = items.map((v, vi) => cardHtml({ ...v, _host: hostOf(link) }, `st-${si}-${vi}`)).join('');
++  row.innerHTML = items.map((v, vi) => cardHtml({ ...v, _host: v._host || hostOf(link) }, `st-${si}-${vi}`)).join('');
+   fitStudioRows(sec);
++  try { prio4kStudioRows(sec); } catch (_) {}
+ }
+ function pumpStudioPreviews() {
+   while (studioPreviewActive < 2 && studioPreviewQueue.length) {
+@@ -9840,12 +9915,19 @@
+     if (studioPreviewCache.has(link)) { fillStudioPreview(sec, studioPreviewCache.get(link)); continue; }
+     studioPreviewActive++;
+     (async () => {
+-      const res = await fetch('/api/scrape', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ urls: [link] }) });
++      const nm = sec.getAttribute('data-name') || '';
++      const [res, fsvM] = await Promise.all([
++        fetch('/api/scrape', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ urls: [link] }) }),
++        isFreeSexVideos(link) ? Promise.resolve(null) : netFsvMember(nm).catch(() => null),
++      ]);
+       if (!res.ok) throw new Error('HTTP ' + res.status);
+       const json = await res.json();
+       const data = (json.results || [])[0] || {};
++      const fsvItems = fsvM && fsvM.page ? (fsvM.page.items || []).map(it => ({ ...it, _host: 'www.freesexvideos.xxx', _label: 'FreeSexVideos', _sourceId: 'freesexvideos' })) : [];
++      try { if (fsvItems.length) await Promise.race([load4kSet(), qWait(4000)]); } catch (_) {}     // 4K must be known before the row is ordered
+       const seen = new Set();
+-      return (data.items || []).filter(it => { const k = it && it.link ? it.link.split('?')[0] : ''; if (!k || seen.has(k)) return false; seen.add(k); return true; }).slice(0, 24);
++      const all = fsvItems.concat(data.items || []).filter(it => { const k = it && it.link ? it.link.split('?')[0] : ''; if (!k || seen.has(k)) return false; seen.add(k); return true; });
++      return prio4k(all).slice(0, 24);                                                           // the network's 4K videos first
+     })().then(items => {
+       studioPreviewCache.set(link, items);
+       if (sec.isConnected) fillStudioPreview(sec, items);
