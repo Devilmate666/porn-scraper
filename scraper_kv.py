@@ -415,7 +415,7 @@ def scrape_search(kv: KVClient, stats: dict):
                 ok = _write_kv(kv, key, res, ttl=30 * 86400)
                 stats["search"]["writes"] += 1 if ok else 0
                 stats["search"]["skipped"] += 1 if not ok else 0
-                print(f"  Cached search: '{query}' on {site_map[s]} ({items} items)")
+                print(f"  Cached search: '{query}' on {site_map[site]} ({items} items)")
         except Exception as e:
             print(f"  Cached search: '{query}' (error: {e})")
             stats["search"]["skipped"] += 1
