@@ -2353,6 +2353,67 @@ body { width: 100%; max-width: 100%; margin-inline: auto; overflow-x: clip; }
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 
+
+
+/* Compact mobile polish: keep the fixed action bar inside the viewport and reduce oversized spacing. */
+@media screen and (max-width: 700px) {
+  :root { --favbar-h: 3.15rem !important; }
+  body { padding: .25rem !important; }
+  header { margin-bottom: .45rem !important; }
+  .app { padding-bottom: calc(var(--favbar-h) + env(safe-area-inset-bottom, 0px) + .45rem) !important; }
+  .feed { margin-bottom: .55rem !important; }
+  .feed-header { padding: .42rem .5rem !important; }
+  .feed-controls-sticky { padding: .3rem !important; gap: .25rem !important; }
+  .controls { gap: .3rem !important; margin-bottom: .55rem !important; }
+  .action, button.action, .tab, .cat-filter-btn, button.mix-filter-chip {
+    min-height: 30px !important; padding: .28rem .48rem !important; font-size: .68rem !important;
+  }
+  .tabs { padding: .25rem !important; gap: .25rem !important; }
+  .videos, .section-loading, .cams-grid, .studio-list.series-grid {
+    gap: .35rem !important; padding: .3rem !important;
+  }
+  .card, .cam-card, .series-card { border-radius: .45rem !important; }
+  .card .info, .info, .cam-info { padding: .3rem .35rem !important; }
+  .title, .card .title { font-size: .68rem !important; line-height: 1.22 !important; margin-bottom: .15rem !important; }
+  .meta { font-size: .54rem !important; line-height: 1.2 !important; gap: .12rem .25rem !important; }
+  .badges { gap: .15rem !important; }
+  .badges span { font-size: .52rem !important; padding: .08rem .25rem !important; }
+  .site-actions { gap: .2rem !important; }
+  .site-actions .action { padding-inline: .4rem !important; }
+  .search-bar, .feed > .search-bar { gap: .3rem !important; padding: .3rem !important; }
+  .main-player-head { padding: .35rem .45rem !important; }
+  .footer { margin-top: .5rem !important; }
+
+  /* Fixed bottom bar: no clipping; users can swipe horizontally if labels do not fit. */
+  #favBar {
+    left: 0 !important; right: 0 !important; bottom: 0 !important;
+    width: 100% !important; max-width: 100vw !important;
+    padding: .25rem .3rem calc(.25rem + env(safe-area-inset-bottom, 0px)) !important;
+    overflow: hidden !important;
+  }
+  #favBar .fb-row {
+    display: flex !important; justify-content: flex-start !important; align-items: center !important;
+    gap: .25rem !important; width: 100% !important; max-width: 100% !important;
+    margin: 0 !important; overflow-x: auto !important; overflow-y: hidden !important;
+    scrollbar-width: none !important; -webkit-overflow-scrolling: touch !important;
+  }
+  #favBar .fb-row::-webkit-scrollbar { display: none !important; }
+  #favBar button.action {
+    flex: 0 0 auto !important; width: auto !important; max-width: none !important;
+    min-width: 34px !important; min-height: 30px !important;
+    padding: .28rem .42rem !important; gap: .25rem !important; font-size: .65rem !important;
+  }
+  #favBar .fb-label { display: none !important; }
+  #favBar button.action svg { width: .85rem !important; height: .85rem !important; }
+}
+@media screen and (max-width: 380px) {
+  /* Keep two compact video cards even on narrow phones instead of oversized full-width cards. */
+  .videos, .section-loading { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .title, .card .title { font-size: .64rem !important; }
+  .meta { font-size: .5rem !important; }
+  #favBar button.action { padding-inline: .35rem !important; }
+}
+
 </style>
 <!-- base target is set dynamically by the PWA script (only _blank in browser, _self in standalone) -->
 <base>
