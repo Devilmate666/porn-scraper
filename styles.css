@@ -24,6 +24,19 @@ html, body {
 body {
     transition: background-color var(--transition-speed) ease;
     line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+@media (max-width: 600px) {
+    :root {
+        --spacing: 10px;
+    }
+    .grid {
+        padding: calc(var(--spacing) + env(safe-area-inset-left)) calc(var(--spacing) + env(safe-area-inset-right)) calc(var(--spacing) + env(safe-area-inset-bottom)) calc(var(--spacing) + env(safe-area-inset-left));
+        gap: 10px;
+    }
 }
 
 .grid {
@@ -41,6 +54,12 @@ body {
 }
 @media (min-width: 1024px) {
     .grid { grid-template-columns: repeat(4, 1fr); }
+}
+@media (min-width: 1280px) {
+    .grid { grid-template-columns: repeat(5, 1fr); }
+}
+@media (min-width: 1536px) {
+    .grid { grid-template-columns: repeat(6, 1fr); }
 }
 
 .video-card {

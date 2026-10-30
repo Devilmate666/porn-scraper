@@ -1237,32 +1237,76 @@ function onResizeFrame(fn) {
   }
 
   @media (max-width: 480px) {
-    body { padding: .55rem .45rem 1rem; }
+    body { padding: .5rem .4rem .8rem; }
+    header { gap: .6rem; margin-bottom: .8rem; }
+    .top-row { flex-direction: column; align-items: stretch; gap: .6rem; }
+    .brand { align-self: center; }
+    .site-bar { width: 100%; gap: .4rem; }
     .site-actions {
       display:flex;
       flex-wrap:nowrap;
-      gap:.4rem;
+      gap:.35rem;
       overflow-x:auto;
+      width: 100%;
+      padding-bottom: 2px;
     }
     .site-actions .action {
       width:auto;
       flex:0 0 auto;
-      font-size: .7rem;
-      padding: .5rem .6rem;
-      border-radius: 12px;
+      font-size: .68rem;
+      padding: .48rem .58rem;
+      border-radius: 10px;
+      min-height: 38px;
     }
+    .global-filter { gap: .25rem; padding: 0; }
+    .global-filter .mix-filter-chip { min-width: 3.4rem; padding: .38rem .5rem; font-size: .72rem; min-height: 36px; }
+    .feed-controls-sticky { padding: .45rem .55rem; max-height: min(38vh, 16rem); }
+    .search-bar, .feed > .search-bar { padding: .55rem .7rem; gap: .4rem; }
+    .search-bar input, .feed > .search-bar input { font-size: 16px; min-width: 0; width: 100%; flex: 1 1 100%; padding: .55rem .9rem; }
+    .search-bar button, .feed > .search-bar button { flex: 1 1 calc(50% - .2rem); min-width: 0; font-size: .75rem; padding: .5rem .7rem; min-height: 38px; }
+    .tabs { gap: .35rem; padding: .4rem; border-radius: .9rem; overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; }
+    .tab { padding: .48rem .8rem; font-size: .74rem; max-width: 200px; }
     .videos {
       grid-template-columns: minmax(0, 1fr);
       gap: .5rem;
-      padding: .6rem .45rem;
+      padding: .55rem .4rem;
     }
-    .card { border-radius: .75rem; }
-    .info { padding: .55rem .55rem .65rem; }
-    .title { font-size: .75rem; }
+    .card { border-radius: .7rem; }
+    .info { padding: .5rem .5rem .6rem; }
+    .title { font-size: .74rem; }
     .status {
-      font-size: .72rem;
-      padding: .3rem .7rem;
+      font-size: .7rem;
+      padding: .28rem .65rem;
     }
+    .feed { border-radius: 1rem; }
+    .feed-header { padding: .7rem .85rem; }
+    .controls { gap: .4rem; margin-bottom: 1rem; }
+    button.action { padding: .5rem .9rem; font-size: .76rem; min-height: 38px; }
+    .cams-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; padding: .6rem .4rem; }
+    .cam-info { padding: .45rem .5rem .5rem; }
+    .main-player-head { padding: .55rem .7rem; }
+    .main-player-close { padding: .5rem .75rem; font-size: .76rem; min-height: 38px; }
+  }
+
+  @media (max-width: 360px) {
+    .site-actions { display:flex; flex-wrap:nowrap; overflow-x:auto; }
+    .site-actions .action { font-size: .64rem; padding: .44rem .48rem; min-height: 36px; }
+    .videos { grid-template-columns: 1fr !important; gap: .45rem; padding: .5rem .35rem; }
+    .cams-grid { grid-template-columns: 1fr; }
+    .brand-name { font-size: .98rem; letter-spacing: .12em; }
+    .brand svg { width: 30px; height: 30px; }
+    .search-bar button, .feed > .search-bar button { flex: 1 1 100%; }
+    .tabs { padding: .35rem; }
+    .tab { padding: .44rem .7rem; font-size: .72rem; }
+  }
+    .feed { border-radius: 1rem; }
+    .feed-header { padding: .7rem .85rem; }
+    .controls { gap: .4rem; margin-bottom: 1rem; }
+    button.action { padding: .5rem .9rem; font-size: .76rem; min-height: 38px; }
+    .cams-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; padding: .6rem .4rem; }
+    .cam-info { padding: .45rem .5rem .5rem; }
+    .main-player-head { padding: .55rem .7rem; }
+    .main-player-close { padding: .5rem .75rem; font-size: .76rem; min-height: 38px; }
   }
 
   @media (max-width: 360px) {
