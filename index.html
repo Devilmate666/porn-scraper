@@ -133,11 +133,11 @@ function onResizeFrame(fn) {
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: system-ui, -apple-system, sans-serif; background: #0a0c10;
-         color: #e2e8f0; padding: 1rem; min-height: 100vh; min-height: 100dvh; }
+         color: #e2e8f0; padding: .9rem; min-height: 100vh; min-height: 100dvh; }
   html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }   /* no font jump when the phone rotates */
   .app { max-width: 1600px; margin: 0 auto; }
 
-  header { display: flex; flex-direction: column; gap: .75rem; margin-bottom: 1rem; }
+  header { display: flex; flex-direction: column; gap: .65rem; margin-bottom: .9rem; }
   .app > header.section-nav-sticky {
     position: sticky; top: 0; z-index: 60; padding: .5rem 0;
     background: #0a0c10; box-shadow: 0 8px 16px -12px rgba(0,0,0,.8);
@@ -218,12 +218,12 @@ function onResizeFrame(fn) {
                    border-color: #7c8af8; color: #fff; }
   button.action:disabled { opacity: .5; cursor: not-allowed; }
 
-  .feed { background: #131822; border: 1px solid #232b3b; border-radius: 1.4rem;
+  .feed { background: #131822; border: 1px solid #232b3b; border-radius: 1.1rem;
           overflow: hidden; overflow: clip; }   /* clip (not hidden) keeps the rounded corners AND lets position:sticky work */
   .feed-controls-sticky {
-    position: sticky; top: calc(var(--nav-h, 3.4rem) - 1px); z-index: 45; display: flex; flex-direction: column; gap: .55rem;
+    position: sticky; top: calc(var(--nav-h, 3.4rem) - 1px); z-index: 45; display: flex; flex-direction: column; gap: .45rem;
     max-height: min(42vh, 20rem); overflow-y: hidden; overflow-anchor: none; overscroll-behavior: contain;
-    padding: .65rem 1rem; background: #0d121c; border-bottom: 1px solid #252e3f;
+    padding: .55rem .85rem; background: #0d121c; border-bottom: 1px solid #252e3f;
     box-shadow: 0 8px 16px -8px rgba(0,0,0,.6);
   }
   .feed-controls-sticky .site-bar { min-width: 0; }
@@ -231,7 +231,7 @@ function onResizeFrame(fn) {
     position: sticky; top: 0; z-index: 1; padding: 0; border: 0; background: #0d121c;
   }
   .feed-header { display: flex; justify-content: space-between; align-items: center;
-                 gap: 1rem; padding: 1rem 1.4rem; background: #181e2a;
+                 gap: .8rem; padding: .85rem 1.2rem; background: #181e2a;
                  border-bottom: 1px solid #252e3f; flex-wrap: wrap; }
   .feed-name { font-weight: 600; font-size: 1rem; color: #e7eefb;
                display: flex; align-items: center; gap: .5rem; }
@@ -245,8 +245,15 @@ function onResizeFrame(fn) {
   .badges span.source { background: #102e3a; border-color: #1f5a72; color: #7dd3fc; }
   .badges span.source.warn { background: #3a2710; border-color: #72551f; color: #fcd77d; }
 
-  .videos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 1rem; padding: 1.2rem 1.4rem; }
+  @media (min-width: 1080px) {
+    .videos { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .9rem; padding: 1.1rem 1.3rem; }
+  }
+  @media (min-width: 1440px) {
+    .videos { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; padding: 1.2rem 1.4rem; }
+  }
+  @media (min-width: 1920px) {
+    .videos { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1rem; padding: 1.2rem 1.4rem; }
+  }
   /* ---- Sex Cams: Lemoncams live-stream cards ---- */
   .cams-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 1rem; padding: 1.2rem 1.4rem; }
   .cam-card { display: block; background: #171d28; border: 1px solid #232b3b; border-radius: 1rem; overflow: hidden;
@@ -295,11 +302,11 @@ function onResizeFrame(fn) {
   .cams-error details { margin: 1rem auto 0; max-width: 46rem; text-align: left; color: #8ea0bd; font-size: .72rem; }
   .cams-error pre { white-space: pre-wrap; word-break: break-word; background: #0f1420; border: 1px solid #232b3b; border-radius: .6rem; padding: .7rem .9rem; }
 
-  .card { background: #171d28; border: 1px solid #232b3b; border-radius: 1rem;
+  .card { background: #171d28; border: 1px solid #232b3b; border-radius: .85rem;
           overflow: hidden; transition: .15s; display: block; cursor: pointer;
           text-decoration: none; color: inherit; }
-  .card:hover { transform: translateY(-3px); border-color: #4a5b7d;
-                box-shadow: 0 12px 24px -10px #000000aa; }
+  .card:hover { transform: translateY(-2px); border-color: #4a5b7d;
+                box-shadow: 0 10px 22px -10px #000000aa; }
 
   .card .thumb { aspect-ratio: 16/9; background: #0b0e14; overflow: hidden;
                  position: relative; }
@@ -310,11 +317,11 @@ function onResizeFrame(fn) {
                      object-fit: cover; display: block; background: #000; }
   .card .thumb img  { z-index: 1; }
 
-  .info { padding: .75rem .85rem .9rem; }
-  .title { font-size: .85rem; font-weight: 600; line-height: 1.35; margin-bottom: .4rem;
+  .info { padding: .65rem .75rem .8rem; }
+  .title { font-size: .82rem; font-weight: 600; line-height: 1.33; margin-bottom: .35rem;
            color: #e2eafc; display: -webkit-box; -webkit-line-clamp: 2;
            -webkit-box-orient: vertical; overflow: hidden; }
-  .meta { display: flex; flex-wrap: wrap; gap: .35rem .7rem; font-size: .65rem;
+  .meta { display: flex; flex-wrap: wrap; gap: .3rem .6rem; font-size: .64rem;
           color: #8a9cc0; align-items: center; }
 
   .empty { text-align: center; padding: 4rem 2rem; color: #7a8aaa;
@@ -1231,9 +1238,66 @@ function onResizeFrame(fn) {
     }
   }
 
-  @media (max-width: 700px) {
-    .videos { grid-template-columns: minmax(0, 1fr); gap: .38rem; padding: .44rem .32rem; }
-    .section-loading { grid-template-columns: minmax(0, 1fr); gap: .38rem; padding: .44rem .32rem; }
+  @media (max-width: 640px) {
+    body { padding: .28rem .22rem .44rem; }
+    header { gap: .4rem; margin-bottom: .6rem; }
+    .top-row { flex-direction: column; align-items: stretch; gap: .4rem; }
+    .brand { align-self: center; }
+    .brand svg { width: 24px; height: 24px; }
+    .brand-name { font-size: .84rem; letter-spacing: .08em; }
+    .brand-sub { font-size: .38rem; letter-spacing: .25em; }
+    .site-bar { width: 100%; gap: .26rem; }
+    .site-actions { gap: .22rem; padding-bottom: 1px; }
+    .site-actions .action { font-size: .61rem; padding: .36rem .44rem; min-height: 31px; border-radius: 7px; }
+    .global-filter { gap: .14rem; }
+    .global-filter .mix-filter-chip { min-width: 2.8rem; padding: .3rem .38rem; font-size: .65rem; min-height: 29px; }
+    .feed-controls-sticky { padding: .32rem .4rem; max-height: min(30vh, 11rem); gap: .36rem; }
+    .search-bar, .feed > .search-bar { padding: .42rem .54rem; gap: .26rem; }
+    .search-bar input, .feed > .search-bar input { font-size: 16px; padding: .42rem .7rem; border-radius: 16px; }
+    .search-bar button, .feed > .search-bar button { flex: 1 1 calc(50% - .13rem); font-size: .69rem; padding: .4rem .56rem; min-height: 31px; border-radius: 16px; }
+    .tabs { gap: .22rem; padding: .26rem; border-radius: .66rem; }
+    .tab { padding: .36rem .62rem; font-size: .67rem; max-width: 150px; }
+    .videos { gap: .36rem; padding: .42rem .3rem; }
+    .card { border-radius: .56rem; }
+    .info { padding: .4rem .4rem .5rem; }
+    .title { font-size: .69rem; line-height: 1.27; }
+    .meta { font-size: .6rem; gap: .22rem .5rem; }
+    .feed { border-radius: .76rem; }
+    .feed-header { padding: .56rem .68rem; }
+    button.action { padding: .4rem .76rem; font-size: .71rem; min-height: 31px; }
+    .cams-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .32rem; padding: .46rem .3rem; }
+    .cam-info { padding: .34rem .4rem .4rem; }
+    .cam-name { font-size: .73rem; }
+  }
+
+  @media (max-width: 480px) {
+    body { padding: .26rem .2rem .42rem; }
+    header { gap: .38rem; margin-bottom: .58rem; }
+    .brand svg { width: 22px; height: 22px; }
+    .brand-name { font-size: .82rem; }
+    .brand-sub { font-size: .37rem; }
+    .site-actions .action { font-size: .6rem; padding: .34rem .42rem; min-height: 30px; }
+    .feed-controls-sticky { padding: .3rem .38rem; gap: .34rem; }
+    .search-bar, .feed > .search-bar { padding: .4rem .52rem; }
+    .search-bar input, .feed > .search-bar input { padding: .4rem .68rem; }
+    .search-bar button, .feed > .search-bar button { font-size: .68rem; min-height: 30px; }
+    .tab { padding: .34rem .6rem; font-size: .66rem; }
+    .videos { gap: .34rem; padding: .4rem .28rem; }
+    .card { border-radius: .54rem; }
+    .info { padding: .38rem .38rem .48rem; }
+    .title { font-size: .68rem; }
+    .meta { font-size: .59rem; }
+    .feed { border-radius: .74rem; }
+    .feed-header { padding: .54rem .66rem; }
+    .cams-grid { gap: .3rem; padding: .44rem .28rem; }
+  }
+
+  @media (max-width: 380px) {
+    .videos { grid-template-columns: 1fr !important; gap: .32rem; padding: .38rem .26rem; }
+    .cams-grid { grid-template-columns: 1fr; gap: .28rem; }
+    .site-actions .action { font-size: .59rem; padding: .32rem .4rem; min-height: 29px; }
+    .brand-name { font-size: .8rem; }
+    .search-bar button, .feed > .search-bar button { flex: 1 1 100%; }
   }
 
   @media (max-width: 480px) {
