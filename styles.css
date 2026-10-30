@@ -29,16 +29,32 @@ body {
     padding: calc(env(safe-area-inset-top) + 4px) calc(env(safe-area-inset-right) + 6px) calc(env(safe-area-inset-bottom) + 6px) calc(env(safe-area-inset-left) + 6px);
 }
 
-@media (max-width: 600px) {
-    :root {
-        --spacing: 8px;
-    }
+@media (max-width: 640px) {
     body {
         padding: calc(env(safe-area-inset-top) + 2px) calc(env(safe-area-inset-right) + 4px) calc(env(safe-area-inset-bottom) + 4px) calc(env(safe-area-inset-left) + 4px);
     }
     .grid {
-        padding: calc(var(--spacing) + env(safe-area-inset-left)) calc(var(--spacing) + env(safe-area-inset-right)) calc(var(--spacing) + env(safe-area-inset-bottom)) calc(var(--spacing) + env(safe-area-inset-left));
+        padding: calc(8px + env(safe-area-inset-left)) calc(8px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));
+        gap: 6px;
+        grid-template-columns: repeat(2, 1fr);
+    }
+    .video-card {
+        border-radius: 6px;
+    }
+}
+
+@media (max-width: 420px) {
+    .grid {
+        grid-template-columns: 1fr;
         gap: 8px;
+        padding: calc(6px + env(safe-area-inset-left)) calc(6px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(6px + env(safe-area-inset-left));
+    }
+}
+
+@media (max-width: 360px) {
+    .grid {
+        gap: 6px;
+        padding: calc(5px + env(safe-area-inset-left)) calc(5px + env(safe-area-inset-right)) calc(9px + env(safe-area-inset-bottom)) calc(5px + env(safe-area-inset-left));
     }
 }
 
@@ -104,8 +120,25 @@ body {
     z-index: 1000;
     transition: opacity var(--transition-speed) ease;
 }
-@media (min-width: 480px) {
-    .toast-notification { left: auto; }
+@media (max-width: 480px) {
+    :root {
+        --spacing: 6px;
+    }
+    body {
+        padding: calc(env(safe-area-inset-top) + 0px) calc(env(safe-area-inset-right) + 2px) calc(env(safe-area-inset-bottom) + 2px) calc(env(safe-area-inset-left) + 2px);
+    }
+    .grid {
+        padding: calc(6px + env(safe-area-inset-left)) calc(6px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(6px + env(safe-area-inset-left));
+        gap: 6px;
+    }
+    .video-card {
+        border-radius: 5px;
+    }
+    .toast-notification {
+        bottom: calc(20px + env(safe-area-inset-bottom));
+        left: calc(10px + env(safe-area-inset-left));
+        right: calc(10px + env(safe-area-inset-right));
+    }
 }
 
 .toast-success { background-color: #28a745; }
