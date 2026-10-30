@@ -133,11 +133,11 @@ function onResizeFrame(fn) {
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: system-ui, -apple-system, sans-serif; background: #0a0c10;
-         color: #e2e8f0; padding: 1.5rem; min-height: 100vh; min-height: 100dvh; }
+         color: #e2e8f0; padding: 1rem; min-height: 100vh; min-height: 100dvh; }
   html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }   /* no font jump when the phone rotates */
   .app { max-width: 1600px; margin: 0 auto; }
 
-  header { display: flex; flex-direction: column; gap: 1rem; margin-bottom: 1.5rem; }
+  header { display: flex; flex-direction: column; gap: .75rem; margin-bottom: 1rem; }
   .app > header.section-nav-sticky {
     position: sticky; top: 0; z-index: 60; padding: .5rem 0;
     background: #0a0c10; box-shadow: 0 8px 16px -12px rgba(0,0,0,.8);
@@ -1237,67 +1237,74 @@ function onResizeFrame(fn) {
   }
 
   @media (max-width: 480px) {
-    body { padding: .5rem .4rem .8rem; }
-    header { gap: .6rem; margin-bottom: .8rem; }
-    .top-row { flex-direction: column; align-items: stretch; gap: .6rem; }
+    body { padding: .36rem .3rem .52rem; }
+    header { gap: .46rem; margin-bottom: .66rem; }
+    .top-row { flex-direction: column; align-items: stretch; gap: .46rem; }
     .brand { align-self: center; }
-    .site-bar { width: 100%; gap: .4rem; }
+    .brand svg { width: 26px; height: 26px; }
+    .brand-name { font-size: .87rem; letter-spacing: .1em; }
+    .brand-sub { font-size: .4rem; letter-spacing: .27em; }
+    .site-bar { width: 100%; gap: .3rem; }
     .site-actions {
       display:flex;
       flex-wrap:nowrap;
-      gap:.35rem;
+      gap:.26rem;
       overflow-x:auto;
       width: 100%;
-      padding-bottom: 2px;
+      padding-bottom: 1px;
     }
     .site-actions .action {
       width:auto;
       flex:0 0 auto;
-      font-size: .68rem;
-      padding: .48rem .58rem;
-      border-radius: 10px;
-      min-height: 38px;
+      font-size: .63rem;
+      padding: .4rem .48rem;
+      border-radius: 8px;
+      min-height: 33px;
     }
-    .global-filter { gap: .25rem; padding: 0; }
-    .global-filter .mix-filter-chip { min-width: 3.4rem; padding: .38rem .5rem; font-size: .72rem; min-height: 36px; }
-    .feed-controls-sticky { padding: .45rem .55rem; max-height: min(38vh, 16rem); }
-    .search-bar, .feed > .search-bar { padding: .55rem .7rem; gap: .4rem; }
-    .search-bar input, .feed > .search-bar input { font-size: 16px; min-width: 0; width: 100%; flex: 1 1 100%; padding: .55rem .9rem; }
-    .search-bar button, .feed > .search-bar button { flex: 1 1 calc(50% - .2rem); min-width: 0; font-size: .75rem; padding: .5rem .7rem; min-height: 38px; }
-    .tabs { gap: .35rem; padding: .4rem; border-radius: .9rem; overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; }
-    .tab { padding: .48rem .8rem; font-size: .74rem; max-width: 200px; }
+    .global-filter { gap: .17rem; padding: 0; }
+    .global-filter .mix-filter-chip { min-width: 2.98rem; padding: .33rem .42rem; font-size: .67rem; min-height: 31px; }
+    .feed-controls-sticky { padding: .36rem .44rem; max-height: min(33vh, 12.5rem); gap: .4rem; }
+    .search-bar, .feed > .search-bar { padding: .46rem .58rem; gap: .3rem; }
+    .search-bar input, .feed > .search-bar input { font-size: 16px; min-width: 0; width: 100%; flex: 1 1 100%; padding: .46rem .74rem; border-radius: 20px; }
+    .search-bar button, .feed > .search-bar button { flex: 1 1 calc(50% - .15rem); min-width: 0; font-size: .71rem; padding: .44rem .6rem; min-height: 33px; border-radius: 20px; }
+    .tabs { gap: .26rem; padding: .3rem; border-radius: .7rem; overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; }
+    .tab { padding: .4rem .66rem; font-size: .69rem; max-width: 168px; }
     .videos {
       grid-template-columns: minmax(0, 1fr);
-      gap: .5rem;
-      padding: .55rem .4rem;
+      gap: .4rem;
+      padding: .46rem .34rem;
     }
-    .card { border-radius: .7rem; }
-    .info { padding: .5rem .5rem .6rem; }
-    .title { font-size: .74rem; }
+    .card { border-radius: .6rem; }
+    .info { padding: .44rem .44rem .54rem; }
+    .title { font-size: .71rem; line-height: 1.29; }
+    .meta { font-size: .62rem; gap: .26rem .54rem; }
     .status {
-      font-size: .7rem;
-      padding: .28rem .65rem;
+      font-size: .67rem;
+      padding: .23rem .58rem;
     }
-    .feed { border-radius: 1rem; }
-    .feed-header { padding: .7rem .85rem; }
-    .controls { gap: .4rem; margin-bottom: 1rem; }
-    button.action { padding: .5rem .9rem; font-size: .76rem; min-height: 38px; }
-    .cams-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; padding: .6rem .4rem; }
-    .cam-info { padding: .45rem .5rem .5rem; }
-    .main-player-head { padding: .55rem .7rem; }
-    .main-player-close { padding: .5rem .75rem; font-size: .76rem; min-height: 38px; }
+    .feed { border-radius: .8rem; }
+    .feed-header { padding: .6rem .72rem; }
+    .controls { gap: .3rem; margin-bottom: .82rem; }
+    button.action { padding: .44rem .8rem; font-size: .73rem; min-height: 33px; }
+    .cams-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .36rem; padding: .5rem .34rem; }
+    .cam-info { padding: .38rem .44rem .44rem; }
+    .cam-name { font-size: .75rem; }
+    .main-player-head { padding: .46rem .6rem; }
+    .main-player-close { padding: .44rem .68rem; font-size: .73rem; min-height: 33px; }
+    h1 { font-size: 1.38rem; }
   }
 
   @media (max-width: 360px) {
     .site-actions { display:flex; flex-wrap:nowrap; overflow-x:auto; }
-    .site-actions .action { font-size: .64rem; padding: .44rem .48rem; min-height: 36px; }
-    .videos { grid-template-columns: 1fr !important; gap: .45rem; padding: .5rem .35rem; }
+    .site-actions .action { font-size: .62rem; padding: .38rem .44rem; min-height: 31px; }
+    .videos { grid-template-columns: 1fr !important; gap: .38rem; padding: .44rem .3rem; }
     .cams-grid { grid-template-columns: 1fr; }
-    .brand-name { font-size: .98rem; letter-spacing: .12em; }
-    .brand svg { width: 30px; height: 30px; }
+    .brand-name { font-size: .92rem; letter-spacing: .09em; }
+    .brand svg { width: 24px; height: 24px; }
     .search-bar button, .feed > .search-bar button { flex: 1 1 100%; }
-    .tabs { padding: .35rem; }
-    .tab { padding: .44rem .7rem; font-size: .72rem; }
+    .tabs { padding: .28rem; }
+    .tab { padding: .38rem .64rem; font-size: .68rem; }
+    .feed { border-radius: .76rem; }
   }
     .feed { border-radius: 1rem; }
     .feed-header { padding: .7rem .85rem; }

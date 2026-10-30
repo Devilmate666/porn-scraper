@@ -26,16 +26,19 @@ body {
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    padding: calc(env(safe-area-inset-top) + 4px) calc(env(safe-area-inset-right) + 6px) calc(env(safe-area-inset-bottom) + 6px) calc(env(safe-area-inset-left) + 6px);
 }
 
 @media (max-width: 600px) {
     :root {
-        --spacing: 10px;
+        --spacing: 8px;
+    }
+    body {
+        padding: calc(env(safe-area-inset-top) + 2px) calc(env(safe-area-inset-right) + 4px) calc(env(safe-area-inset-bottom) + 4px) calc(env(safe-area-inset-left) + 4px);
     }
     .grid {
         padding: calc(var(--spacing) + env(safe-area-inset-left)) calc(var(--spacing) + env(safe-area-inset-right)) calc(var(--spacing) + env(safe-area-inset-bottom)) calc(var(--spacing) + env(safe-area-inset-left));
-        gap: 10px;
+        gap: 8px;
     }
 }
 
