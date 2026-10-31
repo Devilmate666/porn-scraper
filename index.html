@@ -7446,7 +7446,28 @@ async function loadNextScrollPage(feedKey, onFetch) {
   };
   try {
     if (draw()) return 'drew';
-    if (!feedHasMore(feedKey)) return 'end';
+    if (!feedHasMore(feedKey)) {
+      // try to guess and create next page if missing
+      if (isMix) {
+        const ss = mixStateFor(feedKey);
+        if (ss) {
+          for (const g of mixScope(ss)) {
+            const st = ss.pages.get(g.site);
+            if (st && !st.exhausted && !st.next_page) {
+              const gu = guessNextUrl(g.site, (st.page_num || 1) + 1);
+              if (gu) st.next_page = gu;
+            }
+          }
+        }
+      } else {
+        const st = ensureState(feedKey);
+        if (st && !st.exhausted && !st.next_page) {
+          const gu = guessNextUrl(feedKey, (st.page_num || 1) + 1);
+          if (gu) st.next_page = gu;
+        }
+      }
+      if (!feedHasMore(feedKey)) return 'end';
+    }
     if (isFeedLoading(feedKey)) {                          // another part of the app (a filter, a search) is already fetching: wait for it
       if (onFetch) onFetch();
       const t0 = Date.now();
@@ -8999,7 +9020,7 @@ let sentinelObserver = null;
 
 /* Single-site feeds now use page-based pagination only — no sentinel, no auto-loading on scroll. */
 
-const MAX_EMPTY = 1;   // one page with nothing new = end of the list (no repeated 'loading' retries)
+const MAX_EMPTY = 5;   // one page with nothing new = end of the list (no repeated 'loading' retries)
 const MAX_RETRY = 4;
 
 function ensureState(siteUrl) {
@@ -9026,7 +9047,10 @@ async function loadNextPageForSite(siteUrl) {
   const grid = feed.querySelector('.videos');
   const slot = grid.querySelector('.loading-row-slot');
   const nextUrl = st.next_page;
-  if (!nextUrl) { st.exhausted = true; return; }
+  if (!nextUrl) {
+    const gu = guessNextUrl(siteUrl, (st.page_num || 1) + 1);
+    if (gu) { st.next_page = gu; } else { st.exhausted = true; return; }
+  }
 
   st.loading = true;
 
@@ -9039,6 +9063,16 @@ async function loadNextPageForSite(siteUrl) {
     const data = await fetchNextWithRetry(nextUrl, nextPageNum);
     if (!data || !data.items || !data.items.length) {
       st.emptyCount++;
+      const guessed = (data && data.next_page) || guessNextUrl(nextUrl, nextPageNum + 1) || guessNextUrl(st.next_page || nextUrl, nextPageNum + 1);
+      if (guessed && st.emptyCount < MAX_EMPTY) {
+        st.page_num = nextPageNum;
+        st.next_page = guessed;
+        st.loading = false;
+        hideGridSkeletons(grid);
+        setMoreStatus(siteUrl, 'idle');
+        setTimeout(() => { if (siteUrl === activeTab) loadNextPageForSite(siteUrl); }, 150);
+        return;
+      }
       st.exhausted = true;
       st.loading = false;
       hideGridSkeletons(grid);
@@ -9065,9 +9099,19 @@ async function loadNextPageForSite(siteUrl) {
     }
 
     // Some sites return the same page forever when our guessed pagination URL
-    // is invalid. Treat a page with zero genuinely new links as exhaustion.
+    // is invalid. Try more pages before giving up.
     if (!freshItems.length) {
       st.emptyCount++;
+      const guessed = data.next_page || guessNextUrl(nextUrl, nextPageNum + 1) || guessNextUrl(st.next_page || nextUrl, nextPageNum + 1);
+      if (guessed && st.emptyCount < MAX_EMPTY) {
+        st.page_num = nextPageNum;
+        st.next_page = guessed;
+        st.loading = false;
+        hideGridSkeletons(grid);
+        setMoreStatus(siteUrl, 'idle');
+        setTimeout(() => { if (siteUrl === activeTab) loadNextPageForSite(siteUrl); }, 150);
+        return;
+      }
       st.exhausted = true;
       st.page_num = nextPageNum;
       st.loading = false;
@@ -9081,7 +9125,7 @@ async function loadNextPageForSite(siteUrl) {
     if (store) store.items.push(...items);
 
     st.page_num = nextPageNum;
-    st.next_page = data.next_page || guessNextUrl(nextUrl, nextPageNum + 1) || '';
+    st.next_page = data.next_page || guessNextUrl(nextUrl, nextPageNum + 1) || guessNextUrl(st.next_page || nextUrl, nextPageNum + 1) || '';
     if (!st.next_page) st.exhausted = true;
 
     hideGridSkeletons(grid);
@@ -10726,11 +10770,12 @@ async function loadSourceFeed(sourceId, { force = false, skipPush = false } = {}
       error: data.error,
       items: (data.items || []).map(it => ({ ...it, _host: hostOf(key) })),
     });
+    const guessedNext = guessNextUrl(key, (data.page_num || 1) + 1);
     siteState.set(key, {
-      next_page: data.next_page || guessNextUrl(key, 2) || '',
+      next_page: data.next_page || guessedNext || '',
       page_num: data.page_num || 1,
       loading: false,
-      exhausted: !data.next_page,
+      exhausted: !(data.next_page || guessedNext),
       emptyCount: 0, retryCount: 0, error: !!data.error,
     });
 
@@ -12114,10 +12159,14 @@ function feedHasMore(key) {
   }
   if (isMixKey(key)) {
     const ss = mixStateFor(key);
-    return !!ss && mixScope(ss).some(g => { const st = ss.pages.get(g.site); return !!(st && !st.exhausted && st.next_page); });
+    return !!ss && mixScope(ss).some(g => { const st = ss.pages.get(g.site); if (!st) return false; if (st.exhausted) return false; if (st.next_page) return true; const guessed = guessNextUrl(g.site, (st.page_num || 1) + 1); return !!guessed; });
   }
   const st = siteState.get(key);
-  return !!(st && !st.exhausted && st.next_page);
+  if (!st) return false;
+  if (st.exhausted) return false;
+  if (st.next_page) return true;
+  const guessed = guessNextUrl(key, (st.page_num || 1) + 1);
+  return !!guessed;
 }
 function isFeedLoading(key) {
   if (key === WEBSEARCH_TAB) return !!(webSearchState && webSearchState.loading);
@@ -12296,7 +12345,13 @@ async function loadMoreMixed(tabKey, opts = {}) {
       });
       if (!fresh.length) {
         st.emptyCount++;
-        if (st.emptyCount >= MAX_EMPTY || !(data && data.next_page)) st.exhausted = true;
+        const gnext = (data && data.next_page) || guessNextUrl(e.url, e.num + 1);
+        if (gnext && st.emptyCount < MAX_EMPTY) {
+          st.page_num = e.num;
+          st.next_page = gnext;
+        } else if (st.emptyCount >= MAX_EMPTY && !(data && data.next_page)) {
+          st.exhausted = true;
+        }
       } else {
         st.emptyCount = 0;
         g.items.push(...fresh);
