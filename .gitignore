@@ -1,0 +1,19 @@
+# Only the ONLINE deployment is uploaded to GitHub.
+# Every top-level entry is ignored except the ones listed below, so local-only things
+# (build.bat, run.bat, local/, tools/, dist/, .venv/ ...) can never be pushed by accident.
+/*
+!/.github/
+!/worker/
+!/web/
+!/engine/
+!/README.md
+!/.gitignore
+!/.gitattributes
+
+# junk that must never be committed, even inside the folders above
+node_modules/
+__pycache__/
+*.pyc
+.wrangler/
+.env
+*.log
